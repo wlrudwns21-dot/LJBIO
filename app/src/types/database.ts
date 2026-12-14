@@ -83,6 +83,8 @@ export interface Task {
   status: TaskStatus;
   /** 소속 프로젝트 (없으면 미분류) */
   project_id?: string | null;
+  /** 확인사항 / 비고 (주간보고에 표시) */
+  note?: string;
   created_at: string;
 }
 

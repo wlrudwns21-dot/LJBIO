@@ -156,7 +156,7 @@ export default function Projects() {
               <span style={{ width: 12, height: 12, borderRadius: 4, flexShrink: 0, background: proj?.color || "#84908A" }} />
               <div style={{ minWidth: 0 }}>
                 <h2 className="doc-title" style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.2, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                  {isNone ? "미분류 업무" : proj!.name}
+                  {isNone ? "주요 업무 과제" : proj!.name}
                   {!isNone && proj!.status === "done" && (
                     <span style={{ fontSize: 12, fontWeight: 700, padding: "3px 10px", borderRadius: 20, background: "#E9F2EC", color: "#3E8E68" }}>✓ 완료</span>
                   )}
@@ -250,7 +250,7 @@ export default function Projects() {
             );
           })}
 
-          {/* 미분류 업무 — 진행 중 보기에서만 */}
+          {/* 주요 업무 과제 (업무 분야별 주간 할일) — 진행 중 보기에서만 */}
           {view === "active" && (
             <div
               onClick={() => {
@@ -258,14 +258,14 @@ export default function Projects() {
                 setTab("tasks");
               }}
               className="lift"
-              style={{ cursor: "pointer", background: "rgba(12,15,13,0.02)", border: "1.5px dashed rgba(12,15,13,0.16)", borderRadius: 16, padding: 18, display: "flex", flexDirection: "column", justifyContent: "center" }}
+              style={{ cursor: "pointer", background: "linear-gradient(135deg,#0E7B4E,#157A4B)", border: "none", borderRadius: 16, padding: 18, display: "flex", flexDirection: "column", justifyContent: "center", color: "#fff" }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ width: 10, height: 10, borderRadius: 3, background: "#84908A", flexShrink: 0 }} />
-                <h3 style={{ fontSize: 16, fontWeight: 700, color: "#5A5C65" }}>미분류 업무</h3>
+                <span style={{ fontSize: 16 }}>🗂</span>
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>주요 업무 과제</h3>
               </div>
-              <div style={{ marginTop: 8, fontSize: 12.5, color: "#84908A" }}>
-                프로젝트에 속하지 않은 과제 · <b style={{ color: "#0C0F0D" }}>{unassigned}</b>개
+              <div style={{ marginTop: 8, fontSize: 12.5, color: "rgba(255,255,255,0.85)" }}>
+                업무 분야별 주간 할일 · 주간보고 PDF · <b style={{ color: "#fff" }}>{unassigned}</b>개
               </div>
             </div>
           )}

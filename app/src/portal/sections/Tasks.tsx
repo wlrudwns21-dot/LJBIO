@@ -1,10 +1,14 @@
 import {
   useEffect,
+  useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type Dispatch,
   type SetStateAction,
 } from "react";
+import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
 import { fmtDT } from "@/lib/dates";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
@@ -22,7 +26,25 @@ import type {
 
 type Member = { name: string; dept: string; init: string | null; avatar_bg: string };
 
-const TASK_FILTERS = ["전체", "IT", "계약", "영업", "인허가", "물류", "마케팅"];
+// 업무 분야(안건) — 기본 목록. 과제에 쓰인 분야가 있으면 자동으로 추가됩니다.
+const FIELD_BASE = [
+  "탐대표 관련", "CG-BIO 관련", "현대차 밧데리", "GC 녹십자", "KT",
+  "올리브오픈", "필러 정산", "신규사업", "IT", "계약", "영업", "인허가", "물류", "마케팅",
+];
+// 분야 색상 — theme.fieldStyle에 없는 사용자 분야는 팔레트에서 안정적으로 배정
+const FIELD_PALETTE: { bg: string; color: string }[] = [
+  { bg: "#E0EDFB", color: "#2A6FDB" }, { bg: "#E9F2EC", color: "#3E8E68" },
+  { bg: "#EDE7FB", color: "#6B45C9" }, { bg: "#FFF1E0", color: "#C6803A" },
+  { bg: "#FCE7F1", color: "#C43D7A" }, { bg: "#E6F6F4", color: "#0C9488" },
+  { bg: "#FDE8E8", color: "#D14343" }, { bg: "#EAF0E6", color: "#5B8C2A" },
+];
+function fieldChip(f: string): { bg: string; color: string } {
+  const known = fieldStyle(f);
+  if (known.color !== "#6B7280") return known; // theme에 정의된 분야
+  let h = 0;
+  for (let i = 0; i < f.length; i++) h = (h * 31 + f.charCodeAt(i)) >>> 0;
+  return FIELD_PALETTE[h % FIELD_PALETTE.length];
+}
 
 const COLUMNS: { st: "todo" | "doing" | "review" | "done"; label: string; color: string }[] = [
   { st: "todo", label: "대기", color: "#84908A" },
@@ -46,6 +68,7 @@ type Editor = {
   due: string;
   assignee: string;
   country: string;
+  note: string;
 };
 
 const genId = () =>
@@ -84,6 +107,9 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [reportOpen, setReportOpen] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const reportRef = useRef<HTMLDivElement>(null);
   // 담당자 후보: 실제 가입·승인된 직원만 (미설정 시 데모 명단)
   const [members, setMembers] = useState<Member[]>(demoMembers as Member[]);
 
@@ -124,6 +150,18 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
   const filtered = tasks.filter(
     (t) => matchProject(t) && (taskFilter === "전체" || t.field === taskFilter),
   );
+  // 이 화면 범위(프로젝트)의 과제들에 실제로 쓰인 분야 + 기본 분야
+  const scopeTasks = useMemo(() => tasks.filter(matchProject), [tasks, projectId]);
+  const allFields = useMemo(() => {
+    const used = scopeTasks.map((t) => t.field).filter(Boolean);
+    return Array.from(new Set([...used, ...FIELD_BASE]));
+  }, [scopeTasks]);
+  // 필터 바: 전체 + (쓰인 분야 먼저) — 과제가 하나도 없는 기본 분야는 숨겨 깔끔하게
+  const usedFields = useMemo(
+    () => Array.from(new Set(scopeTasks.map((t) => t.field).filter(Boolean))),
+    [scopeTasks],
+  );
+  const taskFilters = ["전체", ...usedFields];
 
   /* ---------------------------------------------------------- mutations */
   function cycleStage(taskId: string, idx: number) {
@@ -259,14 +297,16 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
   }
 
   function newTask() {
+    const today = new Date().toISOString().slice(0, 10);
     setEditor({
       id: null,
       title: "",
-      field: "IT",
+      field: taskFilter !== "전체" ? taskFilter : allFields[0] || "신규사업",
       priority: "보통",
-      due: "2026-08-01",
+      due: today,
       assignee: members[0]?.name || "",
       country: "",
+      note: "",
     });
   }
 
@@ -280,6 +320,7 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
       due: sel.due || "",
       assignee: sel.assignee,
       country: sel.country,
+      note: sel.note || "",
     });
     setSelectedTaskId(null);
   }
@@ -308,6 +349,7 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
         due: te.due,
         assignee: te.assignee,
         country: te.country,
+        note: te.note,
       };
       setTasks((prev) => prev.map((t) => (t.id === te.id ? { ...t, ...patch } : t)));
       setEditor(null);
@@ -328,6 +370,7 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
             assignee: te.assignee,
             priority: te.priority,
             due: te.due,
+            note: te.note,
             project_id: pid,
           })
           .select()
@@ -357,6 +400,7 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
       priority: te.priority as TaskFull["priority"],
       due: te.due,
       status: "todo",
+      note: te.note,
       project_id: pid,
       created_at: "",
       stages: stageNames.map((name, i) => ({
@@ -371,6 +415,58 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
     setTasks((prev) => [nt, ...prev]);
     setEditor(null);
     toast("새 과제를 등록했습니다");
+  }
+
+  /* ---------------------------------------------------- 주간보고 (PDF) */
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const isOverdue = (t: TaskFull) => taskStatus(t) !== "done" && !!t.due && t.due < todayStr;
+  const reportTasks = scopeTasks;
+  const todoTasks = reportTasks.filter((t) => taskStatus(t) !== "done");
+  const doneTasks = reportTasks.filter((t) => taskStatus(t) === "done");
+  const counts = {
+    all: reportTasks.length,
+    done: doneTasks.length,
+    doing: reportTasks.filter((t) => taskStatus(t) === "doing").length,
+    todo: reportTasks.filter((t) => ["todo", "review"].includes(taskStatus(t))).length,
+    overdue: reportTasks.filter(isOverdue).length,
+  };
+  const groupByField = (list: TaskFull[]): [string, TaskFull[]][] => {
+    const m = new Map<string, TaskFull[]>();
+    list.forEach((t) => {
+      const k = t.field || "미분류";
+      (m.get(k) ?? m.set(k, []).get(k)!).push(t);
+    });
+    return Array.from(m.entries());
+  };
+  const stLabel: Record<string, string> = { todo: "대기", doing: "진행중", review: "검토", done: "완료" };
+
+  async function exportReportPDF() {
+    const el = reportRef.current;
+    if (!el) return;
+    setPdfBusy(true);
+    try {
+      const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff" });
+      const img = canvas.toDataURL("image/png");
+      const pdf = new jsPDF("p", "mm", "a4");
+      const pw = 210, ph = 297;
+      const imgH = (canvas.height * pw) / canvas.width;
+      let heightLeft = imgH;
+      let pos = 0;
+      pdf.addImage(img, "PNG", 0, pos, pw, imgH);
+      heightLeft -= ph;
+      while (heightLeft > 0) {
+        pos = heightLeft - imgH;
+        pdf.addPage();
+        pdf.addImage(img, "PNG", 0, pos, pw, imgH);
+        heightLeft -= ph;
+      }
+      pdf.save(`LJ-BIO_주간업무보고_${todayStr}.pdf`);
+      toast("주간보고 PDF를 저장했습니다");
+    } catch {
+      toast("PDF 생성에 실패했습니다. 다시 시도해 주세요.");
+    } finally {
+      setPdfBusy(false);
+    }
   }
 
   /* ---------------------------------------------------------- render */
@@ -388,7 +484,7 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
         }}
       >
         <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
-          {TASK_FILTERS.map((f) => {
+          {taskFilters.map((f) => {
             const on = taskFilter === f;
             return (
               <button
@@ -410,22 +506,40 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
             );
           })}
         </div>
-        <button
-          className="pbtn"
-          onClick={newTask}
-          style={{
-            padding: "10px 18px",
-            border: "none",
-            borderRadius: 10,
-            background: "#0C0F0D",
-            color: "#fff",
-            fontSize: 13.5,
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          + 새 과제
-        </button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button
+            className="gbtn"
+            onClick={() => setReportOpen(true)}
+            style={{
+              padding: "10px 16px",
+              border: "1px solid rgba(12,15,13,0.16)",
+              borderRadius: 10,
+              background: "#fff",
+              color: "#0C0F0D",
+              fontSize: 13.5,
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            📄 주간보고
+          </button>
+          <button
+            className="pbtn"
+            onClick={newTask}
+            style={{
+              padding: "10px 18px",
+              border: "none",
+              borderRadius: 10,
+              background: "#0C0F0D",
+              color: "#fff",
+              fontSize: 13.5,
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            + 새 과제
+          </button>
+        </div>
       </div>
 
       <div
@@ -454,7 +568,7 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 {items.map((t) => {
                   const p = priorityStyle(t.priority);
-                  const fs = fieldStyle(t.field);
+                  const fs = fieldChip(t.field);
                   const commentCount = t.stages.reduce((a, s) => a + s.comments.length, 0);
                   return (
                     <div
@@ -547,14 +661,21 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
               </div>
               <div className="g-form2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
-                  <label style={labelStyle}>분야</label>
-                  <select value={editor.field} onChange={(e) => setEditor({ ...editor, field: e.target.value })} style={selectStyle}>
-                    {["IT", "계약", "영업", "인허가", "물류", "마케팅"].map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
+                  <label style={labelStyle}>
+                    업무 분야 <span style={{ color: "#84908A", fontWeight: 500 }}>(선택 또는 새로 입력)</span>
+                  </label>
+                  <input
+                    list="task-field-list"
+                    value={editor.field}
+                    onChange={(e) => setEditor({ ...editor, field: e.target.value })}
+                    placeholder="예: 신규사업"
+                    style={inputStyle}
+                  />
+                  <datalist id="task-field-list">
+                    {allFields.map((f) => (
+                      <option key={f} value={f} />
                     ))}
-                  </select>
+                  </datalist>
                 </div>
                 <div>
                   <label style={labelStyle}>우선순위</label>
@@ -590,15 +711,34 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
               </div>
               <div>
                 <label style={labelStyle}>
-                  주요 담당자 <span style={{ color: "#84908A", fontWeight: 500 }}>(등록 직원 중 선택)</span>
+                  주요 담당자 <span style={{ color: "#84908A", fontWeight: 500 }}>(등록 직원 선택 또는 입력)</span>
                 </label>
-                <select value={editor.assignee} onChange={(e) => setEditor({ ...editor, assignee: e.target.value })} style={selectStyle}>
+                <input
+                  list="task-assignee-list"
+                  value={editor.assignee}
+                  onChange={(e) => setEditor({ ...editor, assignee: e.target.value })}
+                  placeholder="담당자 이름"
+                  style={inputStyle}
+                />
+                <datalist id="task-assignee-list">
                   {members.map((m) => (
                     <option key={m.name} value={m.name}>
-                      {m.name} · {m.dept}
+                      {m.dept}
                     </option>
                   ))}
-                </select>
+                </datalist>
+              </div>
+              <div>
+                <label style={labelStyle}>
+                  확인사항 / 비고 <span style={{ color: "#84908A", fontWeight: 500 }}>(주간보고에 표시)</span>
+                </label>
+                <textarea
+                  value={editor.note}
+                  onChange={(e) => setEditor({ ...editor, note: e.target.value })}
+                  placeholder="예: 시지바이오 송부 완료, 회신 대기중"
+                  rows={2}
+                  style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }}
+                />
               </div>
             </div>
             <div style={{ padding: "16px 26px", borderTop: "1px solid rgba(12,15,13,0.08)", display: "flex", justifyContent: "flex-end", gap: 10 }}>
@@ -620,6 +760,139 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
           </div>
         )}
       </Modal>
+
+      {/* ============ 주간보고 PDF 모달 ============ */}
+      <Modal open={reportOpen} onClose={() => setReportOpen(false)} width={860} padded={false}>
+        <div>
+          <div style={{ padding: "18px 24px", borderBottom: "1px solid rgba(12,15,13,0.08)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+            <h2 style={{ fontSize: 18, fontWeight: 700 }}>주간 업무 보고 미리보기</h2>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <button
+                onClick={exportReportPDF}
+                disabled={pdfBusy}
+                className="pbtn"
+                style={{ padding: "10px 18px", border: "none", borderRadius: 9, background: pdfBusy ? "#9AA29C" : "linear-gradient(110deg,#0E7B4E,#46D08A)", color: "#fff", fontSize: 13.5, fontWeight: 600, cursor: pdfBusy ? "default" : "pointer" }}
+              >
+                {pdfBusy ? "PDF 생성 중…" : "⬇ PDF로 저장"}
+              </button>
+              <span onClick={() => setReportOpen(false)} style={{ cursor: "pointer", fontSize: 22, color: "#84908A", lineHeight: 1 }}>×</span>
+            </div>
+          </div>
+          <div style={{ padding: 18, background: "#EBEEEC", maxHeight: "74vh", overflow: "auto" }}>
+            {/* 캡처 대상 시트 (A4 비율) */}
+            <div ref={reportRef} style={{ width: 760, margin: "0 auto", background: "#fff", padding: "40px 44px", boxSizing: "border-box", color: "#1A1C1F", fontSize: 13 }}>
+              {/* 헤더 */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", borderBottom: "2.5px solid #0C0F0D", paddingBottom: 14 }}>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.06em", color: "#0E7B4E" }}>LJ-BIO</div>
+                  <div style={{ fontSize: 25, fontWeight: 800, letterSpacing: "-0.02em", marginTop: 4 }}>주간 업무 보고</div>
+                </div>
+                <div style={{ textAlign: "right", fontSize: 12, color: "#5A5C65", lineHeight: 1.7 }}>
+                  <div>기준일 <b style={{ color: "#1A1C1F" }}>{todayStr}</b></div>
+                  <div>작성 <b style={{ color: "#1A1C1F" }}>{meName}</b></div>
+                  {projectId !== undefined && <div style={{ color: "#84908A" }}>{projectId === "none" ? "주요 업무 과제" : "프로젝트 범위"}</div>}
+                </div>
+              </div>
+
+              {/* 요약 */}
+              <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
+                {[
+                  { k: "전체", v: counts.all, c: "#2A6FDB" },
+                  { k: "완료", v: counts.done, c: "#0E7B4E" },
+                  { k: "진행중", v: counts.doing, c: "#C6803A" },
+                  { k: "대기", v: counts.todo, c: "#6B7280" },
+                  { k: "지연", v: counts.overdue, c: "#D14343" },
+                ].map((s) => (
+                  <div key={s.k} style={{ flex: 1, border: "1px solid rgba(12,15,13,0.1)", borderRadius: 10, padding: "12px 8px", textAlign: "center" }}>
+                    <div style={{ fontSize: 23, fontWeight: 800, color: s.c, fontFamily: "'Space Grotesk',sans-serif" }}>{s.v}</div>
+                    <div style={{ fontSize: 11.5, color: "#84908A", marginTop: 2 }}>{s.k}</div>
+                  </div>
+                ))}
+              </div>
+
+              <ReportSection title="이번 주 해야 할 일" sub="미완료 · 진행 예정" accent="#C6803A" groups={groupByField(todoTasks)} stLabel={stLabel} isOverdue={isOverdue} empty="미완료 과제가 없습니다." />
+              <ReportSection title="완료한 일" sub="금주 완료" accent="#0E7B4E" groups={groupByField(doneTasks)} stLabel={stLabel} isOverdue={isOverdue} empty="완료된 과제가 없습니다." />
+
+              <div style={{ marginTop: 26, paddingTop: 12, borderTop: "1px solid rgba(12,15,13,0.1)", fontSize: 11, color: "#9AA29C", display: "flex", justifyContent: "space-between" }}>
+                <span>LJ-BIO 업무기획팀</span>
+                <span>생성 {todayStr}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------- 주간보고 섹션 */
+function ReportSection({
+  title, sub, accent, groups, stLabel, isOverdue, empty,
+}: {
+  title: string;
+  sub: string;
+  accent: string;
+  groups: [string, TaskFull[]][];
+  stLabel: Record<string, string>;
+  isOverdue: (t: TaskFull) => boolean;
+  empty: string;
+}) {
+  return (
+    <div style={{ marginTop: 26 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 9, marginBottom: 12 }}>
+        <span style={{ width: 5, height: 18, borderRadius: 3, background: accent }} />
+        <span style={{ fontSize: 16, fontWeight: 800 }}>{title}</span>
+        <span style={{ fontSize: 11.5, color: "#84908A", fontWeight: 600 }}>{sub}</span>
+        <span style={{ marginLeft: "auto", fontSize: 12, color: "#84908A" }}>
+          {groups.reduce((a, [, l]) => a + l.length, 0)}건
+        </span>
+      </div>
+      {groups.length === 0 ? (
+        <div style={{ fontSize: 12.5, color: "#9AA29C", padding: "10px 2px" }}>{empty}</div>
+      ) : (
+        groups.map(([field, list]) => {
+          const fc = fieldChip(field);
+          return (
+            <div key={field} style={{ marginBottom: 14 }}>
+              <div style={{ display: "inline-block", fontSize: 11.5, fontWeight: 700, padding: "3px 10px", borderRadius: 6, background: fc.bg, color: fc.color, marginBottom: 6 }}>
+                {field} · {list.length}
+              </div>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                <thead>
+                  <tr style={{ color: "#84908A", fontSize: 10.5, textAlign: "left" }}>
+                    <th style={{ padding: "5px 6px", fontWeight: 600, width: "34%" }}>세부 업무</th>
+                    <th style={{ padding: "5px 6px", fontWeight: 600, width: "10%" }}>담당</th>
+                    <th style={{ padding: "5px 6px", fontWeight: 600, width: "13%" }}>기한</th>
+                    <th style={{ padding: "5px 6px", fontWeight: 600, width: "9%" }}>상태</th>
+                    <th style={{ padding: "5px 6px", fontWeight: 600 }}>확인사항 · 비고</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((t) => {
+                    const over = isOverdue(t);
+                    const cur = taskStatus(t);
+                    return (
+                      <tr key={t.id} style={{ borderTop: "1px solid rgba(12,15,13,0.08)" }}>
+                        <td style={{ padding: "7px 6px", fontWeight: 600, verticalAlign: "top" }}>{t.title}</td>
+                        <td style={{ padding: "7px 6px", verticalAlign: "top", color: "#3A3C45" }}>{t.assignee}</td>
+                        <td style={{ padding: "7px 6px", verticalAlign: "top", color: over ? "#D14343" : "#3A3C45", fontWeight: over ? 700 : 400, whiteSpace: "nowrap" }}>
+                          {t.due || "-"}{over ? " ⚠" : ""}
+                        </td>
+                        <td style={{ padding: "7px 6px", verticalAlign: "top" }}>
+                          <span style={{ fontSize: 10.5, fontWeight: 700, color: cur === "done" ? "#0E7B4E" : cur === "doing" ? "#C6803A" : "#6B7280" }}>
+                            {stLabel[cur] || cur}
+                          </span>
+                        </td>
+                        <td style={{ padding: "7px 6px", verticalAlign: "top", color: "#5A5C65", lineHeight: 1.45 }}>{t.note || "-"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          );
+        })
+      )}
     </div>
   );
 }
@@ -655,7 +928,7 @@ function TaskDetail({
   onCommitStage: (idx: number) => void;
 }) {
   const p = priorityStyle(task.priority);
-  const fs = fieldStyle(task.field);
+  const fs = fieldChip(task.field);
   const cur = taskStatus(task);
   return (
     <div>
@@ -692,6 +965,12 @@ function TaskDetail({
             <span style={{ color: "#84908A" }}>진행률</span> <b style={{ marginLeft: 6, color: "#0E7B4E" }}>{taskPct(task)}</b>
           </div>
         </div>
+        {task.note && (
+          <div style={{ marginTop: 14, background: "#F7FAF8", border: "1px solid rgba(12,15,13,0.07)", borderRadius: 10, padding: "11px 14px", fontSize: 13, lineHeight: 1.5 }}>
+            <span style={{ color: "#84908A", fontWeight: 600 }}>확인사항 · 비고</span>
+            <div style={{ marginTop: 4, color: "#3A3C45" }}>{task.note}</div>
+          </div>
+        )}
         <div style={{ marginTop: 16 }}>
           <div style={{ fontSize: 12, color: "#84908A", fontWeight: 600, marginBottom: 8 }}>상태 변경</div>
           <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
