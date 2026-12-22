@@ -5,8 +5,8 @@ import { useAuth } from "@/context/AuthContext";
 import { isMaster } from "@/lib/access";
 import { storeUpload, storedValue, attFrom, downloadAttachment } from "@/lib/storage";
 import { useToast, ModalWrap, Modal } from "../ui";
-import { demoFiles, demoSegments, demoMe, demoPartners, demoMembers } from "../data/demo";
-import type { FileRow, Segment } from "@/types/database";
+import { demoFiles, demoSegments, demoFileSubcats, demoMe, demoPartners, demoMembers } from "../data/demo";
+import type { FileRow, Segment, FileSubcat } from "@/types/database";
 
 /** 문서 유형 — '거래계약'은 거래처별, '일반재무'는 태그로 구분합니다. */
 const CATEGORIES = ["거래계약", "일반재무", "인허가", "수출서류", "규정", "견적"];
@@ -69,6 +69,7 @@ type Upload = {
   file: File;
   category: string;
   segId: string;
+  subId: string; // 2차 분류(세부 분류). "" = 없음
   partner: string;
   tag: string;
   grade: number;
@@ -101,21 +102,25 @@ export default function Files() {
   const [loading, setLoading] = useState(live);
   const [files, setFiles] = useState<FileRow[]>(live ? [] : demoFiles);
   const [segments, setSegments] = useState<Segment[]>(demoSegments);
+  const [subcats, setSubcats] = useState<FileSubcat[]>(demoFileSubcats);
   const [partnerNames, setPartnerNames] = useState<string[]>(
     demoPartners.map((p) => p.name),
   );
   const [members, setMembers] = useState<Member[]>(demoMembers as Member[]);
   const [segFilter, setSegFilter] = useState<string>("전체");
+  const [subFilter, setSubFilter] = useState<string>("전체"); // 2차 분류 필터
   const [upload, setUpload] = useState<Upload | null>(null);
   const [secEdit, setSecEdit] = useState<{ id: string; grade: number; allowed: string[] } | null>(null);
-  // 분류(사업부문·태그) 편집
-  const [clsEdit, setClsEdit] = useState<{ id: string; name: string; seg_id: string | null; tag: string } | null>(null);
+  // 분류(사업부문·세부분류·태그) 편집
+  const [clsEdit, setClsEdit] = useState<{ id: string; name: string; seg_id: string | null; subcat_id: string | null; tag: string } | null>(null);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     (async () => {
       const { data: sg } = await supabase.from("segments").select("*").order("sort");
       if (sg) setSegments(sg as Segment[]);
+      const { data: sc } = await supabase.from("file_subcats").select("*").order("sort");
+      if (sc) setSubcats(sc as FileSubcat[]);
       const { data: f } = await supabase
         .from("files")
         .select("*")
@@ -148,10 +153,20 @@ export default function Files() {
     segments.find((x) => x.id === id)?.color || "#84908A";
   const segName = (id: string | null) =>
     segments.find((x) => x.id === id)?.name || "미분류";
+  const subsFor = (segId: string | null) =>
+    segId ? subcats.filter((s) => s.seg_id === segId) : [];
+  const subName = (id: string | null | undefined) =>
+    id ? subcats.find((s) => s.id === id)?.name || "" : "";
 
   const chips = [{ id: "전체", name: "전체 부문", color: "#0C0F0D" }, ...segments];
+  // 선택된 부문의 2차 분류 칩 (전체 부문이면 숨김)
+  const subChips = segFilter !== "전체" ? subsFor(segFilter) : [];
   const filtered = files.filter(
-    (f) => (segFilter === "전체" || f.seg_id === segFilter) && canView(f),
+    (f) =>
+      (segFilter === "전체" || f.seg_id === segFilter) &&
+      (subFilter === "전체" ||
+        (subFilter === "none" ? !f.subcat_id : f.subcat_id === subFilter)) &&
+      canView(f),
   );
 
   /* ---------------------------------------------------------- upload */
@@ -167,6 +182,7 @@ export default function Files() {
       file: f,
       category: "거래계약",
       segId: seg,
+      subId: subFilter !== "전체" && subFilter !== "none" ? subFilter : "",
       partner: partnerNames[0] || "",
       tag: "",
       grade: 3,
@@ -201,6 +217,7 @@ export default function Files() {
       ext: upload.ext,
       category: upload.category,
       seg_id: upload.segId,
+      subcat_id: upload.subId || null,
       size: upload.size,
       uploader: me.name,
       storage_path: storedValue(att) || null,
@@ -222,6 +239,7 @@ export default function Files() {
             ext: nf.ext,
             category: nf.category,
             seg_id: nf.seg_id,
+            subcat_id: nf.subcat_id,
             size: nf.size,
             uploader: nf.uploader,
             storage_path: nf.storage_path,
@@ -259,11 +277,16 @@ export default function Files() {
   function saveCls() {
     if (!clsEdit) return;
     const { id, seg_id, tag } = clsEdit;
-    setFiles((prev) => prev.map((x) => (x.id === id ? { ...x, seg_id, tag } : x)));
+    // 부문이 바뀌면 그 부문에 속하지 않는 2차 분류는 해제
+    const subcat_id =
+      clsEdit.subcat_id && subcats.find((s) => s.id === clsEdit.subcat_id)?.seg_id === seg_id
+        ? clsEdit.subcat_id
+        : null;
+    setFiles((prev) => prev.map((x) => (x.id === id ? { ...x, seg_id, subcat_id, tag } : x)));
     setClsEdit(null);
     flash("분류를 변경했습니다");
     if (isSupabaseConfigured)
-      supabase.from("files").update({ seg_id, tag }).eq("id", id).then(() => {});
+      supabase.from("files").update({ seg_id, subcat_id, tag }).eq("id", id).then(() => {});
   }
 
   function remove(f: FileRow) {
@@ -318,7 +341,10 @@ export default function Files() {
           return (
             <span
               key={sg.id}
-              onClick={() => setSegFilter(sg.id)}
+              onClick={() => {
+                setSegFilter(sg.id);
+                setSubFilter("전체");
+              }}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -348,6 +374,46 @@ export default function Files() {
           );
         })}
       </div>
+
+      {/* 2차 분류(세부 분류) 칩 — 특정 부문 선택 시 */}
+      {subChips.length > 0 && (
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            flexWrap: "wrap",
+            marginBottom: 16,
+            marginTop: -4,
+            paddingLeft: 2,
+            alignItems: "center",
+          }}
+        >
+          <span style={{ fontSize: 12, color: "#84908A", fontWeight: 600, marginRight: 2 }}>세부 분류</span>
+          {[{ id: "전체", name: "전체" }, ...subChips, { id: "none", name: "미지정" }].map((s) => {
+            const on = subFilter === s.id;
+            const sc = segColor(segFilter);
+            return (
+              <span
+                key={s.id}
+                onClick={() => setSubFilter(s.id)}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: 16,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                  border: `1px solid ${on ? sc : "rgba(12,15,13,0.14)"}`,
+                  background: on ? sc : "#fff",
+                  color: on ? "#fff" : "#5A5C65",
+                }}
+              >
+                {s.name}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       <label
         className="gbtn"
@@ -500,7 +566,7 @@ export default function Files() {
                   </span>
                 </span>
               </span>
-              <span style={{ fontSize: 12.5 }}>
+              <span style={{ fontSize: 12.5, display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
                 <span
                   style={{
                     display: "inline-flex",
@@ -516,6 +582,26 @@ export default function Files() {
                 >
                   {segName(f.seg_id)}
                 </span>
+                {subName(f.subcat_id) && (
+                  <span
+                    title="세부 분류(사업계약)"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      padding: "2px 9px",
+                      borderRadius: 6,
+                      background: "#F2F4F2",
+                      border: `1px solid ${sc}55`,
+                      color: "#3A3C45",
+                      fontWeight: 600,
+                      fontSize: 11,
+                    }}
+                  >
+                    <span style={{ width: 5, height: 5, borderRadius: 2, background: sc }} />
+                    {subName(f.subcat_id)}
+                  </span>
+                )}
               </span>
               <span style={{ fontSize: 12.5 }}>
                 <span
@@ -565,7 +651,7 @@ export default function Files() {
                   ⬇
                 </button>
                 <button
-                  onClick={() => setClsEdit({ id: f.id, name: f.name, seg_id: f.seg_id ?? null, tag: f.tag || "" })}
+                  onClick={() => setClsEdit({ id: f.id, name: f.name, seg_id: f.seg_id ?? null, subcat_id: f.subcat_id ?? null, tag: f.tag || "" })}
                   className="gbtn"
                   title="분류(사업부문) 편집"
                   style={{
@@ -760,7 +846,7 @@ export default function Files() {
                   <label style={lbl}>사업 부문</label>
                   <select
                     value={upload.segId}
-                    onChange={(e) => setUpload({ ...upload, segId: e.target.value })}
+                    onChange={(e) => setUpload({ ...upload, segId: e.target.value, subId: "" })}
                     style={fldSel}
                   >
                     {segments.map((sg) => (
@@ -771,6 +857,27 @@ export default function Files() {
                   </select>
                 </div>
               </div>
+
+              {/* 2차 분류(세부 분류 = 사업계약) */}
+              {subsFor(upload.segId).length > 0 && (
+                <div>
+                  <label style={lbl}>
+                    세부 분류 <span style={{ color: "#84908A", fontWeight: 500 }}>(사업계약 · 선택)</span>
+                  </label>
+                  <select
+                    value={upload.subId}
+                    onChange={(e) => setUpload({ ...upload, subId: e.target.value })}
+                    style={fldSel}
+                  >
+                    <option value="">미지정</option>
+                    {subsFor(upload.segId).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {upload.category === "거래계약" && (
                 <div>
@@ -1106,7 +1213,7 @@ export default function Files() {
                     return (
                       <button
                         key={sg.id}
-                        onClick={() => setClsEdit({ ...clsEdit, seg_id: sg.id })}
+                        onClick={() => setClsEdit({ ...clsEdit, seg_id: sg.id, subcat_id: sg.id === clsEdit.seg_id ? clsEdit.subcat_id : null })}
                         style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 13px", borderRadius: 20, fontSize: 13, fontWeight: 600, cursor: "pointer", border: `1.5px solid ${on ? sg.color : "rgba(12,15,13,0.14)"}`, background: on ? sg.color : "#fff", color: on ? "#fff" : "#4A4C55" }}
                       >
                         <span style={{ width: 9, height: 9, borderRadius: 2, background: on ? "#fff" : sg.color }} />
@@ -1115,13 +1222,43 @@ export default function Files() {
                     );
                   })}
                   <button
-                    onClick={() => setClsEdit({ ...clsEdit, seg_id: null })}
+                    onClick={() => setClsEdit({ ...clsEdit, seg_id: null, subcat_id: null })}
                     style={{ padding: "8px 13px", borderRadius: 20, fontSize: 13, fontWeight: 600, cursor: "pointer", border: `1.5px solid ${clsEdit.seg_id === null ? "#0C0F0D" : "rgba(12,15,13,0.14)"}`, background: clsEdit.seg_id === null ? "#0C0F0D" : "#fff", color: clsEdit.seg_id === null ? "#fff" : "#4A4C55" }}
                   >
                     미분류
                   </button>
                 </div>
               </div>
+              {/* 2차 분류(세부 분류) */}
+              {clsEdit.seg_id && (
+                <div>
+                  <label style={{ fontSize: 12.5, color: "#4A4C55", fontWeight: 600 }}>세부 분류 <span style={{ color: "#84908A", fontWeight: 500 }}>(사업계약 · 관리자 화면에서 관리)</span></label>
+                  <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {subsFor(clsEdit.seg_id).map((s) => {
+                      const on = clsEdit.subcat_id === s.id;
+                      const col = segColor(clsEdit.seg_id);
+                      return (
+                        <button
+                          key={s.id}
+                          onClick={() => setClsEdit({ ...clsEdit, subcat_id: s.id })}
+                          style={{ padding: "7px 12px", borderRadius: 16, fontSize: 12.5, fontWeight: 600, cursor: "pointer", border: `1.5px solid ${on ? col : "rgba(12,15,13,0.14)"}`, background: on ? col : "#fff", color: on ? "#fff" : "#4A4C55" }}
+                        >
+                          {s.name}
+                        </button>
+                      );
+                    })}
+                    <button
+                      onClick={() => setClsEdit({ ...clsEdit, subcat_id: null })}
+                      style={{ padding: "7px 12px", borderRadius: 16, fontSize: 12.5, fontWeight: 600, cursor: "pointer", border: `1.5px solid ${clsEdit.subcat_id === null ? "#0C0F0D" : "rgba(12,15,13,0.14)"}`, background: clsEdit.subcat_id === null ? "#0C0F0D" : "#fff", color: clsEdit.subcat_id === null ? "#fff" : "#4A4C55" }}
+                    >
+                      미지정
+                    </button>
+                    {subsFor(clsEdit.seg_id).length === 0 && (
+                      <span style={{ fontSize: 12.5, color: "#9AA29C", alignSelf: "center" }}>이 부문에 세부 분류가 없습니다 (관리자 화면에서 추가)</span>
+                    )}
+                  </div>
+                </div>
+              )}
               <div>
                 <label style={{ fontSize: 12.5, color: "#4A4C55", fontWeight: 600 }}>태그 <span style={{ color: "#84908A", fontWeight: 500 }}>(선택)</span></label>
                 <input value={clsEdit.tag} onChange={(e) => setClsEdit({ ...clsEdit, tag: e.target.value })} placeholder="예: 2026 재무, 계약" style={{ marginTop: 6, width: "100%", boxSizing: "border-box", padding: "10px 12px", border: "1.5px solid rgba(12,15,13,0.12)", borderRadius: 9, fontSize: 14 }} />

@@ -240,6 +240,8 @@ export interface FileRow {
   ext: string;
   category: string;
   seg_id: string | null;
+  /** 2차 분류 (사업 부문별 세부 분류 = 사업계약) */
+  subcat_id?: string | null;
   size: string;
   uploader: string;
   /** data URL (다운로드용) 또는 스토리지 경로 */
@@ -254,6 +256,15 @@ export interface FileRow {
   allowed?: string[];
   /** 소속 프로젝트 (없으면 전사 공용) */
   project_id?: string | null;
+  created_at: string;
+}
+
+/** 파일 관리 2차 분류 — 사업 부문(프로젝트)별 세부 분류(사업계약). 관리자 화면에서 관리. */
+export interface FileSubcat {
+  id: string;
+  seg_id: string;
+  name: string;
+  sort: number;
   created_at: string;
 }
 

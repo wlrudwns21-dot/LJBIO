@@ -34,10 +34,11 @@ import {
   demoPending,
   demoMembers,
   demoSegments,
+  demoFileSubcats,
   demoContractTypes,
   demoMe,
 } from "../data/demo";
-import type { Segment, Profile } from "@/types/database";
+import type { Segment, FileSubcat, Profile } from "@/types/database";
 
 type PendingRow = Partial<Profile> & { id: string };
 type MemberRow = {
@@ -77,6 +78,9 @@ export default function Admin() {
     demoMembers as MemberRow[],
   );
   const [segments, setSegments] = useState<Segment[]>(demoSegments);
+  // 파일 관리 2차 분류(사업 부문별 세부 분류) + 부문별 새 분류 입력값
+  const [subcats, setSubcats] = useState<FileSubcat[]>(demoFileSubcats);
+  const [newSub, setNewSub] = useState<Record<string, string>>({});
   const [contractTypes, setContractTypes] = useState<CtRow[]>(
     demoContractTypes.map((name, i) => ({ id: "ct" + i, name })),
   );
@@ -132,6 +136,11 @@ export default function Admin() {
         .select("*")
         .order("sort", { ascending: true });
       if (sg) setSegments(sg as Segment[]);
+      const { data: sc } = await supabase
+        .from("file_subcats")
+        .select("*")
+        .order("sort", { ascending: true });
+      if (sc) setSubcats(sc as FileSubcat[]);
       const { data: ct } = await supabase
         .from("contract_types")
         .select("*")
@@ -242,8 +251,41 @@ export default function Admin() {
   }
   function removeSegment(id: string) {
     setSegments((s) => s.filter((sg) => sg.id !== id));
+    setSubcats((s) => s.filter((x) => x.seg_id !== id)); // 부문 삭제 시 세부 분류도 함께(DB는 cascade)
     void persist(() => supabase.from("segments").delete().eq("id", id));
     flash("사업 부문을 삭제했습니다");
+  }
+
+  /* ------------------------------------- 2차 분류(부문별 세부 분류 = 사업계약) */
+  async function addSub(segId: string) {
+    const name = (newSub[segId] || "").trim();
+    if (!name) return;
+    const sort = subcats.filter((s) => s.seg_id === segId).length;
+    let row: FileSubcat = { id: "sub" + Date.now(), seg_id: segId, name, sort, created_at: "" };
+    if (isSupabaseConfigured) {
+      try {
+        const { data } = await supabase
+          .from("file_subcats")
+          .insert({ seg_id: segId, name, sort })
+          .select()
+          .single();
+        if (data) row = data as FileSubcat;
+      } catch {
+        /* ignore */
+      }
+    }
+    setSubcats((s) => [...s, row]);
+    setNewSub((n) => ({ ...n, [segId]: "" }));
+    flash("세부 분류를 추가했습니다");
+  }
+  function updSub(id: string, name: string) {
+    setSubcats((s) => s.map((x) => (x.id === id ? { ...x, name } : x)));
+    void persist(() => supabase.from("file_subcats").update({ name }).eq("id", id));
+  }
+  function removeSub(id: string) {
+    setSubcats((s) => s.filter((x) => x.id !== id));
+    void persist(() => supabase.from("file_subcats").delete().eq("id", id));
+    flash("세부 분류를 삭제했습니다");
   }
 
   /* --------------------------------------------------- contract types */
@@ -786,7 +828,7 @@ export default function Admin() {
           <div>
             <h3 style={{ fontSize: 16, fontWeight: 700 }}>사업 부문 관리</h3>
             <div style={{ fontSize: 12.5, color: "#84908A", marginTop: 2 }}>
-              재무 현황 · 파일 관리에서 사용되는 사업 영역 카테고리
+              재무 현황 · 파일 관리의 사업 영역(1차) · 부문별 세부 분류(2차 · 사업계약)
             </div>
           </div>
           <button
@@ -806,81 +848,169 @@ export default function Admin() {
             + 부문 추가
           </button>
         </div>
-        {segments.map((sg) => (
-          <div
-            key={sg.id}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 14,
-              padding: "15px 22px",
-              borderTop: "1px solid rgba(12,15,13,0.06)",
-              flexWrap: "wrap",
-            }}
-          >
-            <span
-              style={{
-                width: 16,
-                height: 16,
-                borderRadius: 5,
-                background: sg.color,
-                flexShrink: 0,
-              }}
-            />
-            <input
-              className="fld"
-              value={sg.name}
-              onChange={(e) => updSegName(sg.id, e.target.value)}
-              style={{
-                flex: 1,
-                minWidth: 150,
-                padding: "9px 12px",
-                border: "1.5px solid rgba(12,15,13,0.12)",
-                borderRadius: 9,
-                fontSize: 14,
-                fontWeight: 600,
-              }}
-            />
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              {PALETTE.map((c) => (
+        {segments.map((sg) => {
+          const subs = subcats.filter((s) => s.seg_id === sg.id);
+          return (
+            <div key={sg.id} style={{ borderTop: "1px solid rgba(12,15,13,0.06)" }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 14,
+                  padding: "15px 22px 10px",
+                  flexWrap: "wrap",
+                }}
+              >
                 <span
-                  key={c}
-                  onClick={() => setSegColor(sg.id, c)}
+                  style={{ width: 16, height: 16, borderRadius: 5, background: sg.color, flexShrink: 0 }}
+                />
+                <input
+                  className="fld"
+                  value={sg.name}
+                  onChange={(e) => updSegName(sg.id, e.target.value)}
                   style={{
-                    width: 20,
-                    height: 20,
-                    borderRadius: 6,
-                    cursor: "pointer",
-                    background: c,
-                    border: `2px solid ${sg.color === c ? "#0C0F0D" : "transparent"}`,
+                    flex: 1,
+                    minWidth: 150,
+                    padding: "9px 12px",
+                    border: "1.5px solid rgba(12,15,13,0.12)",
+                    borderRadius: 9,
+                    fontSize: 14,
+                    fontWeight: 600,
                   }}
                 />
-              ))}
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  {PALETTE.map((c) => (
+                    <span
+                      key={c}
+                      onClick={() => setSegColor(sg.id, c)}
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: 6,
+                        cursor: "pointer",
+                        background: c,
+                        border: `2px solid ${sg.color === c ? "#0C0F0D" : "transparent"}`,
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="mono" style={{ fontSize: 12, color: "#84908A", whiteSpace: "nowrap" }}>
+                  {sg.orders}건 · {fmtKRW(sg.revenue)}
+                </div>
+                <button
+                  onClick={() => removeSegment(sg.id)}
+                  className="gbtn"
+                  style={{
+                    padding: "7px 12px",
+                    border: "1px solid rgba(196,85,62,0.3)",
+                    borderRadius: 8,
+                    background: "#fff",
+                    color: "#C4553E",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  삭제
+                </button>
+              </div>
+
+              {/* 2차 분류(세부 분류 = 사업계약) */}
+              <div style={{ padding: "0 22px 16px 52px" }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#5A5C65", marginBottom: 8 }}>
+                  세부 분류 <span style={{ color: "#84908A", fontWeight: 500 }}>(사업계약 · 파일 2차 분류)</span>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                  {subs.map((sc) => (
+                    <span
+                      key={sc.id}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        background: "#F4F7F5",
+                        border: "1px solid rgba(12,15,13,0.1)",
+                        borderRadius: 20,
+                        padding: "4px 6px 4px 12px",
+                      }}
+                    >
+                      <span style={{ width: 7, height: 7, borderRadius: 2, background: sg.color, flexShrink: 0 }} />
+                      <input
+                        value={sc.name}
+                        onChange={(e) => updSub(sc.id, e.target.value)}
+                        style={{
+                          border: "none",
+                          background: "transparent",
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                          width: `${Math.max(7, sc.name.length + 1)}ch`,
+                          minWidth: 60,
+                          outline: "none",
+                          color: "#1A1C1F",
+                        }}
+                      />
+                      <button
+                        onClick={() => removeSub(sc.id)}
+                        title="세부 분류 삭제"
+                        style={{
+                          width: 18,
+                          height: 18,
+                          borderRadius: "50%",
+                          border: "none",
+                          background: "rgba(196,85,62,0.12)",
+                          color: "#C4553E",
+                          fontSize: 12,
+                          lineHeight: 1,
+                          cursor: "pointer",
+                          flexShrink: 0,
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  {subs.length === 0 && (
+                    <span style={{ fontSize: 12, color: "#9AA29C" }}>
+                      세부 분류가 없습니다. 이 부문의 사업계약을 추가하세요.
+                    </span>
+                  )}
+                </div>
+                <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                  <input
+                    value={newSub[sg.id] || ""}
+                    onChange={(e) => setNewSub((n) => ({ ...n, [sg.id]: e.target.value }))}
+                    onKeyDown={(e) => e.key === "Enter" && addSub(sg.id)}
+                    placeholder="예: 서울종합약품 공급계약"
+                    style={{
+                      flex: 1,
+                      minWidth: 180,
+                      padding: "8px 12px",
+                      border: "1.5px solid rgba(12,15,13,0.12)",
+                      borderRadius: 9,
+                      fontSize: 13,
+                    }}
+                  />
+                  <button
+                    onClick={() => addSub(sg.id)}
+                    className="gbtn"
+                    style={{
+                      padding: "8px 14px",
+                      border: "1px solid rgba(12,15,13,0.16)",
+                      borderRadius: 9,
+                      background: "#fff",
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    + 세부 분류
+                  </button>
+                </div>
+              </div>
             </div>
-            <div
-              className="mono"
-              style={{ fontSize: 12, color: "#84908A", whiteSpace: "nowrap" }}
-            >
-              {sg.orders}건 · {fmtKRW(sg.revenue)}
-            </div>
-            <button
-              onClick={() => removeSegment(sg.id)}
-              className="gbtn"
-              style={{
-                padding: "7px 12px",
-                border: "1px solid rgba(196,85,62,0.3)",
-                borderRadius: 8,
-                background: "#fff",
-                color: "#C4553E",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              삭제
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* 계약서 유형 관리 */}

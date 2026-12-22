@@ -19,6 +19,7 @@ import type {
   Approval,
   Partner,
   FileRow,
+  FileSubcat,
   Leave,
   CalendarEvent,
   Profile,
@@ -196,15 +197,27 @@ export const demoPartners: Partner[] = [
   { id: "4", name: "서울종합약품 도매", rep: "박상현", biz_no: "110-81-45678", biz_type: "도매", biz_item: "의약품", address: "서울특별시 중구 을지로 145", phone: "02-2233-4455", contact_name: "김서연", contact_email: "seoyeon.kim@bio-lj.com", deal_type: "매출", seg_id: "wholesale", contract_type: "표준 공급계약서", memo: "국내 의약품 도매 거래처.", docs: { bizReg: { name: "서울종합약품_사업자등록증.pdf" }, bankbook: { name: "통장사본.jpg" }, contract: { name: "공급계약서.pdf" } }, created_at: "2026-06-01" },
 ];
 
+// 파일 관리 2차 분류(사업 부문별 세부 분류 = 사업계약) — 관리자 화면에서 관리
+export const demoFileSubcats: FileSubcat[] = [
+  { id: "sc1", seg_id: "wholesale", name: "서울종합약품 공급계약", sort: 0, created_at: "" },
+  { id: "sc2", seg_id: "wholesale", name: "대한바이오켐 원료계약", sort: 1, created_at: "" },
+  { id: "sc3", seg_id: "pharmexp", name: "CG-BIO 수출계약", sort: 0, created_at: "" },
+  { id: "sc4", seg_id: "pharmexp", name: "경동제약 톨테로딘", sort: 1, created_at: "" },
+  { id: "sc5", seg_id: "cosmexp", name: "Bangkok MediTrade 독점", sort: 0, created_at: "" },
+  { id: "sc6", seg_id: "cosmexp", name: "일본 K-뷰티 유통", sort: 1, created_at: "" },
+  { id: "sc7", seg_id: "deviceexp", name: "태국 의료기기 품목허가", sort: 0, created_at: "" },
+  { id: "sc8", seg_id: "itconsult", name: "유통 ERP 구축", sort: 0, created_at: "" },
+];
+
 export const demoFiles: FileRow[] = [
-  { id: "1", name: "중국_NMPA_인허가신청서_v3.pdf", ext: "PDF", category: "인허가", seg_id: "deviceexp", size: "2.4 MB", uploader: "박지원", storage_path: null, created_at: "2026-07-09" },
-  { id: "2", name: "태국_필러_PackingList_20260714.xlsx", ext: "XLS", category: "수출서류", seg_id: "cosmexp", size: "184 KB", uploader: "정우성", storage_path: null, created_at: "2026-07-09" },
+  { id: "1", name: "중국_NMPA_인허가신청서_v3.pdf", ext: "PDF", category: "인허가", seg_id: "deviceexp", subcat_id: "sc7", size: "2.4 MB", uploader: "박지원", storage_path: null, created_at: "2026-07-09" },
+  { id: "2", name: "태국_필러_PackingList_20260714.xlsx", ext: "XLS", category: "수출서류", seg_id: "cosmexp", subcat_id: "sc5", size: "184 KB", uploader: "정우성", storage_path: null, created_at: "2026-07-09" },
   { id: "3", name: "Commercial_Invoice_태국_5000ea.pdf", ext: "PDF", category: "수출서류", seg_id: "cosmexp", size: "96 KB", uploader: "최민수", storage_path: null, created_at: "2026-07-09" },
-  { id: "4", name: "일본_화장품_라벨_가이드_2026.pdf", ext: "PDF", category: "규정", seg_id: "cosmexp", size: "5.1 MB", uploader: "한소희", storage_path: null, created_at: "2026-07-08" },
+  { id: "4", name: "일본_화장품_라벨_가이드_2026.pdf", ext: "PDF", category: "규정", seg_id: "cosmexp", subcat_id: "sc6", size: "5.1 MB", uploader: "한소희", storage_path: null, created_at: "2026-07-08" },
   { id: "5", name: "2026_수출_표준계약서_템플릿.docx", ext: "DOC", category: "계약", seg_id: "pharmexp", size: "312 KB", uploader: "지경준", storage_path: null, grade: 2, allowed: [], created_at: "2026-07-06" },
   { id: "6", name: "중국_헬스케어_공급_견적서.xlsx", ext: "XLS", category: "견적", seg_id: "deviceexp", size: "241 KB", uploader: "최민수", storage_path: null, created_at: "2026-07-05" },
-  { id: "7", name: "국내_의약품_공급계약_20260701.pdf", ext: "PDF", category: "거래계약", seg_id: "wholesale", size: "420 KB", uploader: "지경준", storage_path: null, grade: 1, allowed: ["minsu.choi@bio-lj.com"], partner: "서울종합약품 도매", created_at: "2026-07-01" },
-  { id: "8", name: "유통ERP_구축_제안서_v2.pptx", ext: "DOC", category: "견적", seg_id: "itconsult", size: "3.8 MB", uploader: "지경준", storage_path: null, created_at: "2026-07-03" },
+  { id: "7", name: "국내_의약품_공급계약_20260701.pdf", ext: "PDF", category: "거래계약", seg_id: "wholesale", subcat_id: "sc1", size: "420 KB", uploader: "지경준", storage_path: null, grade: 1, allowed: ["minsu.choi@bio-lj.com"], partner: "서울종합약품 도매", created_at: "2026-07-01" },
+  { id: "8", name: "유통ERP_구축_제안서_v2.pptx", ext: "DOC", category: "견적", seg_id: "itconsult", subcat_id: "sc8", size: "3.8 MB", uploader: "지경준", storage_path: null, created_at: "2026-07-03" },
   { id: "9", name: "의약품_도매_거래처_단가표_3Q.xlsx", ext: "XLS", category: "견적", seg_id: "wholesale", size: "156 KB", uploader: "김서연", storage_path: null, created_at: "2026-06-30" },
 ];
 
