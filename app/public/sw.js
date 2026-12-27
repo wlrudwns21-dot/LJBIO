@@ -2,7 +2,7 @@
  * - 화면 이동(HTML)은 항상 네트워크 우선 → 배포 즉시 새 버전 반영, 오프라인이면 캐시된 화면
  * - 빌드 산출물(/assets/*, 파일명에 해시 포함)은 캐시 우선 → 재실행이 빠름
  * - Supabase 등 외부 API 요청은 건드리지 않음 (항상 실시간) */
-const CACHE = "ljbio-v1";
+const CACHE = "ljbio-v2";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -49,4 +49,40 @@ self.addEventListener("fetch", (e) => {
       ),
     );
   }
+});
+
+/* ---- 푸시 알림 ---- */
+self.addEventListener("push", (e) => {
+  let d = {};
+  try {
+    d = e.data ? e.data.json() : {};
+  } catch {
+    d = { title: "LJ-BIO", body: e.data ? e.data.text() : "" };
+  }
+  e.waitUntil(
+    self.registration.showNotification(d.title || "LJ-BIO", {
+      body: d.body || "",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: d.tag, // 같은 대화·문서의 알림은 하나로 합침
+      renotify: !!d.tag,
+      data: { section: d.section || "dashboard" },
+    }),
+  );
+});
+
+// 알림을 누르면 열려 있는 포털로 이동(없으면 새로 열기)하고 해당 메뉴로 보냄
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const section = (e.notification.data && e.notification.data.section) || "dashboard";
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => new URL(c.url).pathname.startsWith("/portal"));
+      if (open) {
+        open.postMessage({ type: "push-go", section });
+        return open.focus();
+      }
+      return self.clients.openWindow("/portal?go=" + encodeURIComponent(section));
+    }),
+  );
 });

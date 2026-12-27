@@ -80,6 +80,8 @@ export function MobileMoreSheet({
   onClose,
   onPassword,
   onLogout,
+  push,
+  onPush,
 }: {
   open: boolean;
   me: Me;
@@ -90,6 +92,8 @@ export function MobileMoreSheet({
   onClose: () => void;
   onPassword: () => void;
   onLogout: () => void;
+  push: "on" | "off" | "denied" | "unsupported";
+  onPush: () => void;
 }) {
   if (!open) return null;
   return (
@@ -131,6 +135,22 @@ export function MobileMoreSheet({
 
         {/* 계정 */}
         <div className="m-list">
+          <button className="m-row" onClick={onPush}>
+            <span>{push === "on" ? "🔔" : "🔕"}</span>
+            <span style={{ flex: 1 }}>
+              알림
+              <span style={{ display: "block", fontSize: 12, fontWeight: 500, color: "#84908A", marginTop: 2 }}>
+                {push === "on"
+                  ? "새 프로젝트 · 결재 · 메시지 · 공지 · 일정"
+                  : push === "denied"
+                    ? "기기 설정에서 차단됨"
+                    : push === "unsupported"
+                      ? "이 브라우저에서는 사용 불가 · iPhone은 홈 화면에 추가 후 사용"
+                      : "눌러서 이 기기의 알림 켜기"}
+              </span>
+            </span>
+            <span className={"m-switch" + (push === "on" ? " on" : "")} />
+          </button>
           <button className="m-row" onClick={onPassword}>
             <span>🔑</span>
             <span style={{ flex: 1 }}>비밀번호 변경</span>

@@ -8,6 +8,7 @@ import { SECTIONS, type SectionKey } from "./sections/registry";
 import { SectionNavContext } from "./nav";
 import { Modal, useToast } from "./ui";
 import { MobileTabBar, MobileMoreSheet } from "./MobileNav";
+import { getPushState, enablePush, disablePush, needsInstall, type PushState } from "@/lib/push";
 
 /* 로그인한 사용자가 스스로 비밀번호를 바꾸는 모달 (임시 비번 → 새 비번) */
 function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -192,6 +193,50 @@ export default function PortalShell() {
     return () => window.removeEventListener("resize", set);
   }, []);
 
+  // 푸시 알림: 이 기기의 수신 상태 + 켜기/끄기
+  const flash = useToast();
+  const [push, setPush] = useState<PushState>("unsupported");
+  useEffect(() => {
+    getPushState().then(setPush);
+  }, []);
+  async function togglePush() {
+    if (push === "unsupported") {
+      flash(needsInstall() ? "홈 화면에 추가한 앱에서 알림을 켤 수 있습니다" : "이 브라우저는 알림을 지원하지 않습니다");
+      return;
+    }
+    if (push === "denied") {
+      flash("알림이 차단돼 있습니다. 기기 설정에서 이 앱의 알림을 허용해 주세요");
+      return;
+    }
+    try {
+      if (push === "on") {
+        setPush(await disablePush());
+        flash("이 기기의 알림을 껐습니다");
+      } else if (profile?.id) {
+        const st = await enablePush(profile.id);
+        setPush(st);
+        flash(st === "on" ? "알림을 켰습니다" : st === "denied" ? "알림 권한이 거부되었습니다" : "알림을 켜지 못했습니다");
+      }
+    } catch {
+      flash("알림 설정에 실패했습니다. 잠시 후 다시 시도해 주세요");
+    }
+  }
+  // 알림을 눌러 들어온 경우 해당 메뉴로 이동
+  const goRef = useRef<(k: SectionKey) => void>(() => {});
+  useEffect(() => {
+    const valid = (k: string | null): k is SectionKey => !!k && SECTIONS.some((x) => x.key === k);
+    const q = new URLSearchParams(window.location.search).get("go");
+    if (valid(q)) {
+      goRef.current(q);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type === "push-go" && valid(e.data.section)) goRef.current(e.data.section);
+    };
+    navigator.serviceWorker?.addEventListener("message", onMsg);
+    return () => navigator.serviceWorker?.removeEventListener("message", onMsg);
+  }, []);
+
   // 네이티브 앱(Capacitor): 안드로이드 뒤로가기 버튼 처리
   // 열린 것부터 닫고(전체 메뉴 → 팝업 → 대화방·메일) → 홈으로 → 홈에서는 앱 종료
   const backRef = useRef<() => void>(() => {});
@@ -255,6 +300,7 @@ export default function PortalShell() {
     window.scrollTo(0, 0);
     markSeen(k); // 이 계정의 확인 기록 → 뱃지 제거 (계정별 독립)
   };
+  goRef.current = go;
 
   return (
     <div style={{ display: "flex", minHeight: "100vh" }}>
@@ -365,6 +411,13 @@ export default function PortalShell() {
               {roleLabel(me.role)} · {me.dept}
             </div>
           </div>
+          <span
+            onClick={togglePush}
+            title={push === "on" ? "알림 켜짐 (눌러서 끄기)" : "알림 켜기"}
+            style={{ cursor: "pointer", fontSize: 16, marginRight: 4, opacity: push === "on" ? 1 : 0.45 }}
+          >
+            {push === "on" ? "🔔" : "🔕"}
+          </span>
           <span
             onClick={() => setPwOpen(true)}
             title="비밀번호 변경"
@@ -487,6 +540,8 @@ export default function PortalShell() {
         onGo={go}
         onClose={() => setMoreOpen(false)}
         onPassword={() => { setMoreOpen(false); setPwOpen(true); }}
+        push={push}
+        onPush={togglePush}
         onLogout={() => logout()}
       />
       <MobileTabBar
