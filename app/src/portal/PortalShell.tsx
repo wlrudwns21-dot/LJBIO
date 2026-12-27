@@ -180,6 +180,18 @@ export default function PortalShell() {
     profile ? { id: profile.id, name: profile.name } : null,
   );
 
+  // 모바일: A4 문서 시트를 화면 폭에 맞춰 축소 (portal.css의 --a4zoom 사용)
+  useEffect(() => {
+    const set = () =>
+      document.documentElement.style.setProperty(
+        "--a4zoom",
+        String(Math.min(1, (window.innerWidth - 28) / 794)),
+      );
+    set();
+    window.addEventListener("resize", set);
+    return () => window.removeEventListener("resize", set);
+  }, []);
+
   const me = profile ?? {
     name: "지경준",
     role: "admin" as const,

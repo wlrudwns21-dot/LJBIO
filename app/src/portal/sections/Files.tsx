@@ -416,7 +416,7 @@ export default function Files() {
       )}
 
       <label
-        className="gbtn"
+        className="gbtn fl-drop"
         style={{
           display: "block",
           border: "2px dashed rgba(14,123,78,0.35)",

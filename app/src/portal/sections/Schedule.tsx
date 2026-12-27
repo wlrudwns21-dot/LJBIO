@@ -214,6 +214,7 @@ export default function Schedule() {
               key={c.key}
               onClick={() => c.inMonth && openNew(c.dateStr)}
               title={c.inMonth ? "클릭해 일정 추가" : undefined}
+              className="cal-cell"
               style={{
                 minWidth: 0,
                 minHeight: 82,
@@ -244,6 +245,7 @@ export default function Schedule() {
                         openEdit(ev);
                       }}
                       title={`${ev.title} · ${ev.time || ""}`}
+                      className="cal-chip"
                       style={{
                         fontSize: 10,
                         fontWeight: 600,

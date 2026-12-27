@@ -482,6 +482,7 @@ export default function Mail() {
                 gap: 5,
                 flexWrap: "wrap",
               }}
+              className="ml-folders m-hscroll"
             >
               {FOLDER_DEFS.map(([k, label]) => {
                 const active = mailFolder === k;
@@ -594,6 +595,7 @@ export default function Mail() {
                         }}
                       >
                         <span
+                          className="ml-from"
                           style={{
                             fontSize: 13,
                             fontWeight: m.unread ? 700 : 600,
@@ -618,6 +620,7 @@ export default function Mail() {
                         </span>
                       </div>
                       <div
+                        className="ml-subj"
                         style={{
                           fontSize: 12.5,
                           fontWeight: m.unread ? 700 : 500,
@@ -630,6 +633,7 @@ export default function Mail() {
                         {m.subject || "(제목 없음)"}
                       </div>
                       <div
+                        className="ml-prev"
                         style={{
                           fontSize: 11.5,
                           color: "#84908A",
