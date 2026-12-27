@@ -4,6 +4,7 @@ name: Android APK
 # - Actions 탭에서 "Run workflow"로 직접 실행하거나,
 # - 앱 껍데기(android 폴더·capacitor 설정)가 바뀌면 자동 실행됩니다.
 # 완료되면 실행 결과 화면의 Artifacts에서 ljbio-debug-apk 를 내려받아 설치합니다.
+# 실패하면 원인 파악용으로 빌드 기록을 ci-logs 브랜치에 남깁니다.
 on:
   workflow_dispatch:
   push:
@@ -13,12 +14,18 @@ on:
       - "app/capacitor.config.ts"
       - ".github/workflows/android-apk.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     defaults:
       run:
+        shell: bash
         working-directory: app
+    env:
+      LOG: ${{ runner.temp }}/build.log
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,14 +37,30 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: npm ci
+      - name: Install
+        run: npm ci 2>&1 | tee -a "$LOG"
       # 앱은 운영 포털 주소를 불러오므로 웹 빌드는 껍데기용(환경 변수 불필요)
-      - run: npm run build
-      - run: npx cap sync android
+      - name: Web build
+        run: npm run build 2>&1 | tee -a "$LOG"
+      - name: Capacitor sync
+        run: npx cap sync android 2>&1 | tee -a "$LOG"
       - name: Build debug APK
         working-directory: app/android
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee -a "$LOG"
       - uses: actions/upload-artifact@v4
         with:
           name: ljbio-debug-apk
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Save log on failure
+        if: failure()
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir logs && cd logs
+          tail -c 200000 "$LOG" > build.log || echo "no log" > build.log
+          git init -q -b ci-logs
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add build.log && git commit -q -m "Android APK build log (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-logs
