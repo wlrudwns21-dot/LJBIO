@@ -188,7 +188,18 @@ export const demoMails: Mail[] = [
 ];
 
 // 전자결재 시드 데이터는 제거되었습니다 (임시 데이터). 상신하면 채워집니다.
-export const demoApprovals: Approval[] = [];
+const _apDue = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+const _step = (name: string, email: string, init: string, bg: string, status: "pending" | "approved", is_ceo = false) => ({
+  name, email, init, avatar_bg: bg, status, is_ceo, acted_at: status === "approved" ? _apDue(-1) : null,
+});
+export const demoApprovals: Approval[] = [
+  { id: "ap1", seq: 3, type: "지출", title: "필러 1차 선적금 정산 지출 결의", seg_id: "cosmexp", drafter: "이일형", drafter_id: null, d_init: "이", d_bg: "#0C0F0D", amount: "₩48,500,000", due: _apDue(1), content: "태국 필러 1차 선적분 정산 대금 지급 건입니다.", status: "pending", approver: null, approved_at: null, attachments: [],
+    approval_line: [_step("최민수", "minsu.choi@bio-lj.com", "최", "#7A4DD1", "approved"), _step("지경준", "kyungjun.ji@bio-lj.com", "지", "#0E7B4E", "pending"), _step("이일형", "ilhyung.lee@bio-lj.com", "이", "#0C0F0D", "pending", true)], created_at: _apDue(-2) },
+  { id: "ap2", seq: 2, type: "계약", title: "CG-BIO 수출 계약서 날인 요청", seg_id: "pharmexp", drafter: "지경준", drafter_id: null, d_init: "지", d_bg: "#0E7B4E", amount: "-", due: _apDue(4), content: "시지바이오 수출 계약서 최종본 날인 요청드립니다.", status: "pending", approver: null, approved_at: null, attachments: [],
+    approval_line: [_step("이일형", "ilhyung.lee@bio-lj.com", "이", "#0C0F0D", "pending", true)], created_at: _apDue(-1) },
+  { id: "ap3", seq: 1, type: "구매", title: "사무용 노트북 2대 구매", seg_id: "itconsult", drafter: "김서연", drafter_id: null, d_init: "김", d_bg: "#C6803A", amount: "₩3,980,000", due: _apDue(-6), content: "신규 입사자용 노트북 구매 건입니다.", status: "approved", approver: "이일형", approved_at: _apDue(-5), attachments: [],
+    approval_line: [_step("지경준", "kyungjun.ji@bio-lj.com", "지", "#0E7B4E", "approved"), _step("이일형", "ilhyung.lee@bio-lj.com", "이", "#0C0F0D", "approved", true)], created_at: _apDue(-8) },
+];
 
 export const demoPartners: Partner[] = [
   { id: "1", name: "Bangkok MediTrade Co., Ltd.", rep: "Somchai Prasert", biz_no: "0105-556-7788", biz_type: "도소매", biz_item: "의료기기 · 화장품", address: "128 Silom Rd, Bang Rak, Bangkok, Thailand", phone: "+66-2-123-4567", contact_name: "김서연", contact_email: "seoyeon.kim@bio-lj.com", deal_type: "매출", seg_id: "cosmexp", contract_type: "독점 판매계약서", memo: "태국 필러 독점 유통 파트너.", docs: { bizReg: { name: "BKK_MediTrade_사업자등록증.pdf" }, bankbook: null, contract: { name: "독점공급계약서_최종.pdf" } }, created_at: "2026-06-20" },

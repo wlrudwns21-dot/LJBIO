@@ -196,7 +196,7 @@
   /* 모바일: 팝업 내용이 화면 밖으로 넘쳐 잘리지 않도록 가로 넘침 차단 */
   .modalbox {
     max-width: 100% !important;
-    overflow-x: hidden;
+    overflow-x: clip; /* hidden은 스크롤 영역을 만들어 하단 고정(sticky)을 막음 */
   }
   /* 품의서 제목 축소 */
   .doc-title {
@@ -605,4 +605,82 @@
   border-radius: 4px;
   background: rgba(12, 15, 13, 0.16);
   margin: 0 auto 14px;
+}
+
+/* ---- 모바일 결재 · 메시지 ---- */
+.ap-fab {
+  display: none;
+}
+@media (max-width: 860px) {
+  .ap-info,
+  .ap-new {
+    display: none !important;
+  }
+  .ap-fab {
+    display: block;
+  }
+  .ap-filters {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    margin: 0 -14px;
+    padding: 0 14px 2px;
+    width: calc(100% + 28px);
+  }
+  .ap-card-row {
+    flex-wrap: wrap;
+  }
+  /* 상태·기한 배지를 카드 아래 한 줄로 */
+  .ap-side {
+    flex-direction: row !important;
+    align-items: center !important;
+    width: 100%;
+    padding-left: 56px;
+    margin-top: -4px;
+  }
+
+  /* 메시지: 화면 가장자리까지 채우는 목록 */
+  .g-chat {
+    margin: -16px -14px 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    height: calc(100dvh - 128px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+  }
+  /* 대화방을 열면 상단바·탭바를 덮는 전체 화면 */
+  .g-chat.chat-open {
+    position: fixed;
+    inset: 0;
+    z-index: 115;
+    margin: 0 !important;
+    height: 100dvh !important;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: none;
+  }
+}
+@media (max-width: 860px) {
+  /* 결재 상세: 승인·반려 버튼을 화면 아래에 고정 */
+  .ap-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    margin-top: 0 !important;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom)) !important;
+    background: #fff !important;
+    box-shadow: 0 -10px 24px -14px rgba(0, 0, 0, 0.25);
+  }
+  .ap-actions textarea {
+    min-height: 44px !important;
+  }
+  .ap-actions button {
+    flex: 1;
+    padding-top: 14px !important;
+    padding-bottom: 14px !important;
+    font-size: 15px !important;
+  }
+}
+@media (max-width: 860px) {
+  /* 결재 문서 시트: clip은 모서리는 자르되 스크롤 영역을 만들지 않아 하단 고정이 동작 */
+  .modalbox.doc-paper {
+    overflow: clip !important;
+  }
 }

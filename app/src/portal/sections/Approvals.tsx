@@ -161,15 +161,25 @@ export default function Approvals() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [approvals, meIsMaster, me.name, me.email],
   );
-  const filtered = visible.filter(
-    (a) => filter === "전체" || a.status === filter,
-  );
+  // 내 차례: 대기 중이고 현재 결재 단계의 승인자가 나인 문서
+  const isMyTurn = (a: Approval) => {
+    if (a.status !== "pending") return false;
+    const step = (a.approval_line || [])[currentStepIdx(a)];
+    return !!step && sameUser(step, me);
+  };
+  const myTurnCount = visible.filter(isMyTurn).length;
+  const filtered = visible
+    .filter((a) => filter === "전체" || (filter === "mine" ? isMyTurn(a) : a.status === filter))
+    // 내 차례 문서를 맨 위로
+    .sort((a, b) => Number(isMyTurn(b)) - Number(isMyTurn(a)));
 
-  const filters: [string, string][] = [
-    ["전체", "전체"],
-    ["pending", "대기"],
-    ["approved", "승인"],
-    ["rejected", "반려"],
+  const cnt = (st: string) => visible.filter((a) => a.status === st).length;
+  const filters: [string, string, number][] = [
+    ["전체", "전체", visible.length],
+    ["mine", "내 차례", myTurnCount],
+    ["pending", "대기", cnt("pending")],
+    ["approved", "승인", cnt("approved")],
+    ["rejected", "반려", cnt("rejected")],
   ];
 
   /* ------------------------------------------------------------- actions */
@@ -315,7 +325,38 @@ export default function Approvals() {
   /* ------------------------------------------------------------- render */
   return (
     <div className="fade" style={{ maxWidth: 1160, margin: "0 auto" }}>
+      {myTurnCount > 0 && filter !== "mine" && (
+        <button
+          onClick={() => setFilter("mine")}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            width: "100%",
+            textAlign: "left",
+            border: "none",
+            borderRadius: 16,
+            padding: "15px 18px",
+            marginBottom: 14,
+            cursor: "pointer",
+            color: "#fff",
+            background: "linear-gradient(120deg,#0B0E0C,#0E5A3A)",
+          }}
+        >
+          <span style={{ fontSize: 22 }}>🖋</span>
+          <span style={{ flex: 1 }}>
+            <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>
+              내가 결재할 문서 {myTurnCount}건
+            </span>
+            <span style={{ display: "block", fontSize: 12.5, color: "rgba(255,255,255,0.65)", marginTop: 2 }}>
+              눌러서 내 차례 문서만 보기
+            </span>
+          </span>
+          <span style={{ fontSize: 20, color: "rgba(255,255,255,0.6)" }}>›</span>
+        </button>
+      )}
       <div
+        className="ap-info"
         style={{
           display: "flex",
           alignItems: "center",
@@ -352,8 +393,8 @@ export default function Approvals() {
           marginBottom: 18,
         }}
       >
-        <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
-          {filters.map(([k, label]) => {
+        <div className="ap-filters m-hscroll" style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
+          {filters.map(([k, label, n]) => {
             const on = filter === k;
             return (
               <span
@@ -368,15 +409,18 @@ export default function Approvals() {
                   border: `1px solid ${on ? "#0C0F0D" : "rgba(12,15,13,0.14)"}`,
                   background: on ? "#0C0F0D" : "#fff",
                   color: on ? "#fff" : "#4A4C55",
+                  whiteSpace: "nowrap",
+                  flexShrink: 0,
                 }}
               >
                 {label}
+                <span className="mono" style={{ marginLeft: 6, fontSize: 12, opacity: 0.65 }}>{n}</span>
               </span>
             );
           })}
         </div>
         <button
-          className="pbtn"
+          className="pbtn ap-new"
           onClick={newApproval}
           style={{
             padding: "10px 18px",
@@ -415,6 +459,9 @@ export default function Approvals() {
             };
           }
           const sc = segColor(a.seg_id);
+          const mine = isMyTurn(a);
+          const line = a.approval_line || [];
+          const ci = currentStepIdx(a);
           return (
             <div
               key={a.id}
@@ -422,13 +469,13 @@ export default function Approvals() {
               className="lift"
               style={{
                 background: "#fff",
-                border: "1px solid rgba(12,15,13,0.08)",
+                border: mine ? "1.5px solid #0E7B4E" : "1px solid rgba(12,15,13,0.08)",
                 borderRadius: 16,
                 padding: "18px 20px",
                 cursor: "pointer",
               }}
             >
-              <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
+              <div className="ap-card-row" style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
                 <div
                   style={{
                     width: 42,
@@ -478,6 +525,11 @@ export default function Approvals() {
                     >
                       {segName(a.seg_id)}
                     </span>
+                    {mine && (
+                      <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 9px", borderRadius: 20, background: "#0E7B4E", color: "#fff" }}>
+                        내 차례
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35 }}>
                     {a.title}
@@ -526,8 +578,21 @@ export default function Approvals() {
                       {a.amount}
                     </span>
                   </div>
+                  {a.status === "pending" && ci >= 0 && line.length > 0 && (
+                    <div style={{ marginTop: 9, display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#5A5C65" }}>
+                      <span style={{ display: "inline-flex", gap: 3 }}>
+                        {line.map((_, i) => (
+                          <span key={i} style={{ width: 16, height: 5, borderRadius: 3, background: i < ci ? "#0E7B4E" : i === ci ? "#C6803A" : "rgba(12,15,13,0.12)" }} />
+                        ))}
+                      </span>
+                      <span>
+                        {ci + 1}/{line.length}단계 · <b style={{ color: "#1A1C1F" }}>{line[ci].name}</b> 결재 대기
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div
+                  className="ap-side"
                   style={{
                     display: "flex",
                     flexDirection: "column",
@@ -583,6 +648,11 @@ export default function Approvals() {
           </div>
         )}
       </div>
+
+      {/* 모바일: 떠 있는 상신 버튼 */}
+      <button className="m-fab ap-fab" onClick={newApproval} aria-label="결재 상신">
+        +
+      </button>
 
       {/* ============ APPROVAL EDITOR MODAL ============ */}
       {editor && (
@@ -1684,15 +1754,17 @@ function ApprovalDetail({
               lineHeight: 1.5,
             }}
           >
-            🔒 이 문서는 상신자{" "}
-            <b style={{ color: "#0C0F0D" }}>{a.drafter}</b>, 결재선 승인자, 그리고
-            총괄 관리자만 열람할 수 있습니다.
+            <span>🔒</span>
+            <span>
+              이 문서는 상신자 <b style={{ color: "#0C0F0D" }}>{a.drafter}</b>, 결재선 승인자,
+              그리고 총괄 관리자만 열람할 수 있습니다.
+            </span>
           </div>
         </div>
 
         {canAct && (
           <div
-            className="m-pad-md"
+            className="m-pad-md ap-actions"
             style={{
               marginTop: 18,
               padding: "16px 28px",
