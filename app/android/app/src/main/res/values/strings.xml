@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LJ-BIO</string>
+    <string name="title_activity_main">LJ-BIO</string>
+    <string name="package_name">com.ljbio.workspace</string>
+    <string name="custom_url_scheme">com.ljbio.workspace</string>
+</resources>

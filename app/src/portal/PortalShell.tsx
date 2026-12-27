@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
@@ -190,6 +190,39 @@ export default function PortalShell() {
     set();
     window.addEventListener("resize", set);
     return () => window.removeEventListener("resize", set);
+  }, []);
+
+  // 네이티브 앱(Capacitor): 안드로이드 뒤로가기 버튼 처리
+  // 열린 것부터 닫고(전체 메뉴 → 팝업 → 대화방·메일) → 홈으로 → 홈에서는 앱 종료
+  const backRef = useRef<() => void>(() => {});
+  backRef.current = () => {
+    const cap = (window as any).Capacitor?.Plugins?.App;
+    if (moreOpen) return setMoreOpen(false);
+    const sheet = document.querySelector<HTMLElement>(".m-sheet-wrap");
+    if (sheet) return sheet.click();
+    const boxes = document.querySelectorAll<HTMLElement>(".modalbox");
+    const box = boxes[boxes.length - 1];
+    if (box) {
+      const x = [...box.querySelectorAll<HTMLElement>("span,button")].find(
+        (el) => el.textContent?.trim() === "×",
+      );
+      if (x) return x.click();
+    }
+    const back = document.querySelector<HTMLElement>(
+      ".g-chat.chat-open .chat-back, .g-mail.mail-open .mail-back",
+    );
+    if (back) return back.click();
+    if (section !== "dashboard") return go("dashboard");
+    cap?.exitApp?.();
+  };
+  useEffect(() => {
+    const cap = (window as any).Capacitor?.Plugins?.App;
+    if (!cap?.addListener) return;
+    let handle: { remove?: () => void } | undefined;
+    Promise.resolve(cap.addListener("backButton", () => backRef.current())).then(
+      (h: { remove?: () => void }) => (handle = h),
+    );
+    return () => handle?.remove?.();
   }, []);
 
   const me = profile ?? {
