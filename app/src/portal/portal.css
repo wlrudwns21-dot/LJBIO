@@ -557,3 +557,52 @@
     opacity: 1;
   }
 }
+
+/* ---- 모바일 업무 리스트 ---- */
+.m-hscroll {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.m-hscroll::-webkit-scrollbar {
+  display: none;
+}
+.m-fab {
+  position: fixed;
+  right: 18px;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  z-index: 100;
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #0E7B4E, #2FB877);
+  color: #fff;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 10px 24px -8px rgba(14, 123, 78, 0.7);
+}
+.m-sheet-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  background: rgba(6, 10, 8, 0.45);
+  display: flex;
+  align-items: flex-end;
+  animation: fadeonly 0.2s ease both;
+}
+.m-sheet {
+  width: 100%;
+  background: #fff;
+  border-radius: 22px 22px 0 0;
+  padding: 10px 18px calc(20px + env(safe-area-inset-bottom));
+  animation: msheet 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.m-sheet-grip {
+  width: 40px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(12, 15, 13, 0.16);
+  margin: 0 auto 14px;
+}

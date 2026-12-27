@@ -16,6 +16,8 @@ import { priorityStyle, fieldStyle } from "@/lib/theme";
 import { Modal, useToast } from "../ui";
 import { taskPct, taskStatus, nextStageStatus } from "../data/taskUtils";
 import { demoTasks, demoMembers } from "../data/demo";
+import { useIsMobile } from "../useIsMobile";
+import TasksMobile from "./TasksMobile";
 import type {
   TaskFull,
   TaskStage,
@@ -95,6 +97,7 @@ const labelStyle: CSSProperties = { fontSize: 12.5, color: "#4A4C55", fontWeight
 
 export default function Tasks({ projectId }: { projectId?: string | "none" | null } = {}) {
   const toast = useToast();
+  const isMobile = useIsMobile();
   const { profile } = useAuth();
   // 이 프로젝트에 저장할 project_id ("none"/미지정 → null)
   const pid = projectId && projectId !== "none" ? projectId : null;
@@ -472,6 +475,20 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
   /* ---------------------------------------------------------- render */
   return (
     <div className="fade" style={{ maxWidth: 1240, margin: "0 auto" }}>
+      {isMobile ? (
+        <TasksMobile
+          tasks={scopeTasks}
+          fields={taskFilters}
+          field={taskFilter}
+          onField={setTaskFilter}
+          fieldChip={fieldChip}
+          onOpen={setSelectedTaskId}
+          onStatus={setTaskStatus}
+          onNew={newTask}
+          onReport={() => setReportOpen(true)}
+        />
+      ) : (
+      <>
       <div
         className="g-toolbar"
         style={{
@@ -617,6 +634,8 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
           );
         })}
       </div>
+      </>
+      )}
 
       {/* ============ TASK DETAIL MODAL ============ */}
       <Modal open={!!sel} onClose={() => setSelectedTaskId(null)} width={640} padded={false}>
