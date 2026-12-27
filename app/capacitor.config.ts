@@ -6,7 +6,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
  *  - 웹을 배포하면 앱에도 즉시 반영되어, 화면을 고칠 때마다 앱을 다시 올릴 필요가 없습니다.
  *  - Supabase 키 등 환경 변수를 앱 빌드에 넣지 않아도 됩니다.
  * 주소가 바뀌면 아래 PORTAL_URL만 고치고 `npx cap sync` 하세요. */
-const PORTAL_URL = "https://ljbio.vercel.app/portal";
+const PORTAL_URL = "https://www.bio-lj.com/portal";
 
 const config: CapacitorConfig = {
   appId: "com.ljbio.workspace",
