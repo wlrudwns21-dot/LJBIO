@@ -4,6 +4,9 @@ import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { priorityStyle, fieldStyle, noticeTagStyle } from "@/lib/theme";
 import { Card } from "../ui";
 import { useSectionNav } from "../nav";
+import { useAuth } from "@/context/AuthContext";
+import { useIsMobile } from "../useIsMobile";
+import DashboardMobile from "./DashboardMobile";
 import { taskPct, taskStatus } from "../data/taskUtils";
 import {
   demoTasks,
@@ -12,6 +15,7 @@ import {
   demoLeaves,
   demoPending,
   demoConversations,
+  demoApprovals,
 } from "../data/demo";
 import type { TaskFull, Notice, CalendarEvent } from "@/types/database";
 
@@ -27,6 +31,8 @@ const EVENT_COLOR: Record<string, string> = {
 
 export default function Dashboard() {
   const go = useSectionNav();
+  const { profile } = useAuth();
+  const isMobile = useIsMobile();
   // 실서버 모드에서는 더미 대신 빈 상태에서 시작해 로딩 후 실데이터로 채웁니다.
   const live = isSupabaseConfigured;
   const [tasks, setTasks] = useState<TaskFull[]>(live ? [] : demoTasks);
@@ -37,6 +43,9 @@ export default function Dashboard() {
   const [pendingCount, setPendingCount] = useState(live ? 0 : demoPending.length);
   const [pendingLeaves, setPendingLeaves] = useState(
     live ? 0 : demoLeaves.filter((l) => l.status === "pending").length,
+  );
+  const [apprPending, setApprPending] = useState(
+    live ? 0 : demoApprovals.filter((a) => a.status === "pending").length,
   );
   const [loading, setLoading] = useState(live);
   const unread = demoConversations.reduce((a, d) => a + (d.unread || 0), 0);
@@ -60,6 +69,8 @@ export default function Dashboard() {
       setPendingCount(pc || 0);
       const { count: lc } = await supabase.from("leaves").select("*", { count: "exact", head: true }).eq("status", "pending");
       setPendingLeaves(lc || 0);
+      const { count: ac } = await supabase.from("approvals").select("*", { count: "exact", head: true }).eq("status", "pending");
+      setApprPending(ac || 0);
     })()
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -99,6 +110,20 @@ export default function Dashboard() {
     const d = e.event_date ? new Date(e.event_date) : null;
     return d && !isNaN(d.getTime()) ? MON_ABBR[d.getMonth()] : e.mon || "";
   };
+
+  // 모바일(앱): 한 손 조작에 맞춘 전용 홈 화면
+  if (isMobile)
+    return (
+      <DashboardMobile
+        meName={profile?.name ?? "지경준"}
+        tasks={tasks}
+        notices={notices}
+        events={events}
+        approvalsPending={apprPending}
+        loading={loading}
+        go={go}
+      />
+    );
 
   return (
     <div className="fade" style={{ maxWidth: 1240, margin: "0 auto" }}>

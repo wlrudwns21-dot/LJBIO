@@ -33,11 +33,11 @@
     transform: translateX(-100%);
     transition: transform 0.32s cubic-bezier(0.2, 0.7, 0.2, 1);
     z-index: 130;
-    box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.55);
     padding-bottom: env(safe-area-inset-bottom);
   }
   .app-sidebar.open {
     transform: none;
+    box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.55);
   }
   .sb-overlay {
     display: block;
@@ -289,5 +289,271 @@
   .a4sheet [contenteditable]:hover,
   .a4sheet [contenteditable]:focus {
     background: transparent !important;
+  }
+}
+
+/* ===================== 모바일 앱(PWA) 레이어 ===================== */
+.m-tabbar,
+.m-more,
+.m-brand {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  /* 햄버거·서랍 대신 하단 탭바 사용 */
+  .nav-burger {
+    display: none !important;
+  }
+  .app-topbar {
+    padding: calc(10px + env(safe-area-inset-top)) 18px 10px !important;
+  }
+  .app-main {
+    padding: 16px 14px calc(84px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .m-brand {
+    display: block;
+  }
+  .m-hide-title {
+    display: none;
+  }
+
+  /* ---- 하단 탭바 ---- */
+  .m-tabbar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 110;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid rgba(12, 15, 13, 0.08);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  }
+  .m-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 0 4px;
+    min-height: 52px;
+    border: none;
+    background: transparent;
+    color: #8A938D;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .m-tab.on {
+    color: #0E7B4E;
+  }
+  .m-tab-ico {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 28px;
+    border-radius: 14px;
+    transition: background 0.2s;
+  }
+  .m-tab.on .m-tab-ico {
+    background: rgba(14, 123, 78, 0.12);
+  }
+  .m-tab-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .m-tab-badge {
+    position: absolute;
+    top: -5px;
+    right: 0;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: #E5484D;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 17px;
+    text-align: center;
+    box-shadow: 0 0 0 2px #fff;
+  }
+  .m-tab-dot {
+    position: absolute;
+    top: 0;
+    right: 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #E5484D;
+    box-shadow: 0 0 0 2px #fff;
+  }
+
+  /* ---- 전체 메뉴 화면 ---- */
+  .m-more {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    inset: 0;
+    z-index: 105;
+    background: #EEF2EF;
+    animation: msheet 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .m-more-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(14px + env(safe-area-inset-top)) 20px 12px;
+  }
+  .m-more-close {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    border: 1px solid rgba(12, 15, 13, 0.1);
+    background: #fff;
+    font-size: 22px;
+    line-height: 1;
+    color: #5A5C65;
+    cursor: pointer;
+  }
+  .m-more-body {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 4px 16px calc(96px + env(safe-area-inset-bottom));
+  }
+  .m-profile {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px;
+    border-radius: 20px;
+    background: linear-gradient(140deg, #0B0E0C, #0A2217);
+  }
+  .m-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+    background: linear-gradient(135deg, #0E7B4E, #46D08A);
+    color: #fff;
+    font-size: 19px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .m-grid {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px 4px;
+    padding: 14px 8px;
+    border-radius: 20px;
+    background: #fff;
+    border: 1px solid rgba(12, 15, 13, 0.06);
+  }
+  .m-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 2px;
+    border: none;
+    border-radius: 14px;
+    background: transparent;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .m-cell:active {
+    background: rgba(12, 15, 13, 0.05);
+  }
+  .m-cell-ico {
+    position: relative;
+    width: 50px;
+    height: 50px;
+    border-radius: 16px;
+    background: #F1F5F2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 23px;
+  }
+  .m-cell.on .m-cell-ico {
+    background: rgba(14, 123, 78, 0.14);
+    box-shadow: inset 0 0 0 1.5px rgba(14, 123, 78, 0.45);
+  }
+  .m-cell-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #2A2D33;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .m-list {
+    margin-top: 14px;
+    border-radius: 20px;
+    background: #fff;
+    border: 1px solid rgba(12, 15, 13, 0.06);
+    overflow: hidden;
+  }
+  .m-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 16px 18px;
+    border: none;
+    border-bottom: 1px solid rgba(12, 15, 13, 0.06);
+    background: transparent;
+    font-size: 15px;
+    font-weight: 600;
+    color: #1A1C1F;
+    text-align: left;
+    cursor: pointer;
+  }
+  .m-row:last-child {
+    border-bottom: none;
+  }
+  .m-chev {
+    color: #B4BAB6;
+    font-size: 20px;
+  }
+
+  /* ---- 팝업 → 아래에서 올라오는 시트 ---- */
+  .modalwrap {
+    padding: 28px 0 0 !important;
+    align-items: flex-end !important;
+  }
+  .modalbox {
+    margin: auto 0 0 !important;
+    max-width: 100% !important;
+    border-radius: 22px 22px 0 0 !important;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: msheet 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both !important;
+  }
+
+  /* 채팅·메일: 탭바 높이만큼 영역 축소 */
+  .g-chat,
+  .g-mail {
+    height: calc(100dvh - 186px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+  }
+  .g-mail.mail-open {
+    height: calc(100dvh - 172px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+  }
+}
+@keyframes msheet {
+  from {
+    transform: translateY(26px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
   }
 }

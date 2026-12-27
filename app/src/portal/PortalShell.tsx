@@ -7,6 +7,7 @@ import { isMaster } from "@/lib/access";
 import { SECTIONS, type SectionKey } from "./sections/registry";
 import { SectionNavContext } from "./nav";
 import { Modal, useToast } from "./ui";
+import { MobileTabBar, MobileMoreSheet } from "./MobileNav";
 
 /* 로그인한 사용자가 스스로 비밀번호를 바꾸는 모달 (임시 비번 → 새 비번) */
 function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -174,6 +175,7 @@ export default function PortalShell() {
   const [section, setSection] = useState<SectionKey>("dashboard");
   const [drawer, setDrawer] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false); // 모바일 '전체' 메뉴
   const { badges, markSeen } = useNavBadges(
     profile ? { id: profile.id, name: profile.name } : null,
   );
@@ -204,6 +206,8 @@ export default function PortalShell() {
   const go = (k: SectionKey) => {
     setSection(k);
     setDrawer(false);
+    setMoreOpen(false);
+    window.scrollTo(0, 0);
     markSeen(k); // 이 계정의 확인 기록 → 뱃지 제거 (계정별 독립)
   };
 
@@ -371,7 +375,13 @@ export default function PortalShell() {
             <span style={{ display: "block", width: 17, height: 2, background: "#0C0F0D", borderRadius: 2 }} />
             <span style={{ display: "block", width: 17, height: 2, background: "#0C0F0D", borderRadius: 2 }} />
           </button>
-          <div>
+          {/* 모바일 홈에서는 화면 제목 대신 브랜드 표시 */}
+          {section === "dashboard" && (
+            <div className="m-brand" style={{ fontFamily: "'Space Grotesk',sans-serif", fontSize: 21, fontWeight: 700, letterSpacing: "-0.02em" }}>
+              LJ<span style={{ color: "#0E7B4E" }}>-BIO</span>
+            </div>
+          )}
+          <div className={section === "dashboard" ? "m-hide-title" : undefined}>
             <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.02em" }}>{active.title}</div>
             <div style={{ fontSize: 12.5, color: "#84908A", marginTop: 1 }}>{active.sub}</div>
           </div>
@@ -421,6 +431,26 @@ export default function PortalShell() {
           </SectionNavContext.Provider>
         </main>
       </div>
+
+      {/* 모바일(앱) 전용: 하단 탭바 + 전체 메뉴 */}
+      <MobileMoreSheet
+        open={moreOpen}
+        me={me}
+        items={navSections}
+        section={section}
+        badges={badges}
+        onGo={go}
+        onClose={() => setMoreOpen(false)}
+        onPassword={() => { setMoreOpen(false); setPwOpen(true); }}
+        onLogout={() => logout()}
+      />
+      <MobileTabBar
+        section={section}
+        moreOpen={moreOpen}
+        badges={badges}
+        onGo={go}
+        onMore={() => setMoreOpen((v) => !v)}
+      />
     </div>
   );
 }
