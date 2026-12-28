@@ -820,3 +820,10 @@
 .m-switch.on::after {
   transform: translateX(18px);
 }
+@media (max-width: 860px) {
+  /* 전체 화면 대화방·메일: 안전 영역 여백이 높이에 더해져 넘치지 않도록 */
+  .g-chat.chat-open,
+  .g-mail.mail-open {
+    box-sizing: border-box;
+  }
+}

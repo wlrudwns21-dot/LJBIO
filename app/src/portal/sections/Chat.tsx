@@ -373,7 +373,7 @@ export default function Chat() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [activeId]);
+  }, [activeId, threadOpen]);
 
   function openConv(id: string) {
     setActiveId(id);
@@ -488,9 +488,11 @@ export default function Chat() {
 
   const activeStatus = isGroup
     ? `👥 임직원 ${active?.members || 0}명 참여`
-    : active?.online
-      ? "● 온라인"
-      : "오프라인";
+    : isSupabaseConfigured
+      ? active?.role_label || "" // 접속 상태는 집계하지 않으므로 부서만 표시
+      : active?.online
+        ? "● 온라인"
+        : "오프라인";
 
   return (
     <div
@@ -605,7 +607,7 @@ export default function Chat() {
           </div>
           <div>
             <div style={{ fontSize: 15, fontWeight: 700 }}>{active?.name}</div>
-            <div style={{ fontSize: 12, color: "#46D08A", fontWeight: 500 }}>{activeStatus}</div>
+            <div style={{ fontSize: 12, color: isGroup ? "#46D08A" : "#84908A", fontWeight: 500 }}>{activeStatus}</div>
           </div>
           <div style={{ flex: 1 }} />
           {active && (
@@ -723,7 +725,7 @@ export default function Chat() {
               }
             }}
             placeholder="메시지를 입력하세요…"
-            style={{ flex: 1, padding: "12px 15px", border: "1.5px solid rgba(12,15,13,0.12)", borderRadius: 22, fontSize: 14 }}
+            style={{ flex: 1, minWidth: 0, padding: "12px 15px", border: "1.5px solid rgba(12,15,13,0.12)", borderRadius: 22, fontSize: 14 }}
           />
           <button
             className="pbtn"
