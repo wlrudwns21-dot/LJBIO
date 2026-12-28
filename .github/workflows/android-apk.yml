@@ -4,7 +4,6 @@ name: Android APK
 # - Actions 탭에서 "Run workflow"로 직접 실행하거나,
 # - 앱 껍데기(android 폴더·capacitor 설정)가 바뀌면 자동 실행됩니다.
 # 완료되면 실행 결과 화면의 Artifacts에서 ljbio-debug-apk 를 내려받아 설치합니다.
-# 실패하면 원인 파악용으로 빌드 기록을 ci-logs 브랜치에 남깁니다.
 on:
   workflow_dispatch:
   push:
@@ -13,9 +12,6 @@ on:
       - "app/android/**"
       - "app/capacitor.config.ts"
       - ".github/workflows/android-apk.yml"
-
-permissions:
-  contents: write
 
 jobs:
   build:
@@ -53,14 +49,3 @@ jobs:
         with:
           name: ljbio-debug-apk
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Save log on failure
-        if: failure()
-        working-directory: ${{ runner.temp }}
-        run: |
-          mkdir logs && cd logs
-          tail -c 200000 "$LOG" > build.log || echo "no log" > build.log
-          git init -q -b ci-logs
-          git config user.name "github-actions"
-          git config user.email "actions@github.com"
-          git add build.log && git commit -q -m "Android APK build log (${GITHUB_SHA::7})"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-logs
