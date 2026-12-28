@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { Modal, useToast } from "../ui";
+import { useIsMobile } from "../useIsMobile";
+import { storeUpload, storedValue, attFrom, downloadAttachment, isDataUrl, BUCKET } from "@/lib/storage";
 import { demoConversations, demoMembers, demoMe } from "../data/demo";
 import type { Conversation } from "@/types/database";
 
@@ -9,6 +11,11 @@ type Member = { id?: string; name: string; email: string; dept: string; init: st
 type Creator = { mode: "dm" | "group"; name: string; memberEmail: string; everyone: boolean; groupEmails: string[] };
 
 type ChatMsg = {
+  id?: string;
+  /** DB의 created_at 원본 (정렬·안 읽음 계산용) */
+  at?: string;
+  attachment?: string | null;
+  attachment_name?: string;
   author?: string;
   init?: string | null;
   avatar_bg?: string;
@@ -47,6 +54,10 @@ function mapMsgs(rows: unknown[], myProfileId?: string | null): ChatMsg[] {
   return (rows || []).map((raw) => {
     const m = raw as Record<string, unknown>;
     return {
+      id: m.id as string,
+      at: String(m.created_at || ""),
+      attachment: (m.attachment as string) ?? null,
+      attachment_name: (m.attachment_name as string) || "",
       author: (m.author as string) || "",
       init: (m.init as string) ?? null,
       avatar_bg: (m.avatar_bg as string) || "#84908A",
@@ -55,6 +66,46 @@ function mapMsgs(rows: unknown[], myProfileId?: string | null): ChatMsg[] {
       me: !!myProfileId && m.sender_id === myProfileId,
     };
   });
+}
+
+const ms = (s?: string) => (s ? new Date(s).getTime() || 0 : 0);
+/** 내가 보내지 않았고, 마지막으로 읽은 시각 이후에 온 메시지 수 */
+const countUnread = (messages: ChatMsg[], readAt?: string) =>
+  messages.filter((m) => !m.me && ms(m.at) > ms(readAt)).length;
+const isImage = (name?: string) => /\.(png|jpe?g|gif|webp|bmp|heic)$/i.test(name || "");
+const groupByConv = (rows: unknown[]) => {
+  const by: Record<string, unknown[]> = {};
+  for (const r of rows) {
+    const k = (r as { conversation_id: string }).conversation_id;
+    (by[k] ||= []).push(r);
+  }
+  return by;
+};
+
+/** 대화 속 이미지 — Storage 경로면 서명 URL을 받아 표시 */
+function ChatImage({ stored, name }: { stored: string; name: string }) {
+  const [url, setUrl] = useState<string>(isDataUrl(stored) ? stored : "");
+  useEffect(() => {
+    if (isDataUrl(stored) || !isSupabaseConfigured) return;
+    let off = false;
+    supabase.storage
+      .from(BUCKET)
+      .createSignedUrl(stored, 3600)
+      .then(({ data }) => !off && data?.signedUrl && setUrl(data.signedUrl));
+    return () => {
+      off = true;
+    };
+  }, [stored]);
+  if (!url)
+    return <div style={{ width: 180, height: 120, borderRadius: 12, background: "rgba(12,15,13,0.08)" }} />;
+  return (
+    <img
+      src={url}
+      alt={name}
+      onClick={() => window.open(url, "_blank")}
+      style={{ display: "block", maxWidth: "100%", maxHeight: 260, borderRadius: 12, cursor: "zoom-in" }}
+    />
+  );
 }
 
 export default function Chat() {
@@ -67,33 +118,64 @@ export default function Chat() {
   const [members, setMembers] = useState<Member[]>(demoMembers as Member[]);
   const [creator, setCreator] = useState<Creator | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const isMobile = useIsMobile();
   const myEmail = profile?.email ?? demoMe.email;
+  // 대화방별 마지막으로 읽은 시각 / 가장 최근 메시지 시각(새 메시지 조회 기준)
+  const readRef = useRef<Record<string, string>>({});
+  const lastAtRef = useRef<string>("");
+  // 지금 화면에 펼쳐져 있는 대화방 (모바일은 대화방을 열었을 때만)
+  const visibleId = !isMobile || threadOpen ? activeId : "";
+  const visibleRef = useRef(visibleId);
+  visibleRef.current = visibleId;
+
+  /** 이 대화방을 지금 읽은 것으로 기록 (계정별) */
+  function markRead(id: string, lastAt?: string) {
+    if (!id) return;
+    const now = new Date(Math.max(Date.now(), ms(lastAt))).toISOString();
+    readRef.current[id] = now;
+    setConvs((prev) => prev.map((c) => (c.id === id && c.unread ? { ...c, unread: 0 } : c)));
+    if (isSupabaseConfigured && profile?.id) {
+      supabase
+        .from("conversation_reads")
+        .upsert({ profile_id: profile.id, conversation_id: id, read_at: now })
+        .then(() => {});
+    }
+  }
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     (async () => {
-      const { data: cs } = await supabase
-        .from("conversations")
-        .select("*")
-        .order("sort", { ascending: true });
+      const [{ data: cs }, { data: all }, { data: rs }] = await Promise.all([
+        supabase.from("conversations").select("*").order("sort", { ascending: true }),
+        supabase.from("messages").select("*").order("created_at", { ascending: true }),
+        profile?.id
+          ? supabase.from("conversation_reads").select("conversation_id,read_at").eq("profile_id", profile.id)
+          : Promise.resolve({ data: [] as { conversation_id: string; read_at: string }[] }),
+      ]);
       if (!cs) return;
-      const list: Conv[] = [];
-      for (const c of cs as Conversation[]) {
-        const { data: ms } = await supabase
-          .from("messages")
-          .select("*")
-          .eq("conversation_id", c.id)
-          .order("created_at", { ascending: true });
-        const messages = mapMsgs(ms || [], profile?.id);
-        list.push({
+      readRef.current = Object.fromEntries(
+        ((rs || []) as { conversation_id: string; read_at: string }[]).map((r) => [r.conversation_id, r.read_at]),
+      );
+      const rows = (all || []) as { created_at: string }[];
+      lastAtRef.current = rows.length ? rows[rows.length - 1].created_at : new Date(0).toISOString();
+      const by = groupByConv(rows);
+      const list: Conv[] = (cs as Conversation[]).map((c) => {
+        const messages = mapMsgs(by[c.id] || [], profile?.id);
+        return {
           ...c,
-          unread: 0,
-          last: messages[messages.length - 1]?.created_at ?? "",
           messages,
-        });
-      }
+          last: messages[messages.length - 1]?.created_at ?? "",
+          unread: countUnread(messages, readRef.current[c.id]),
+        };
+      });
       setConvs(list);
-      setActiveId((id) => (list.some((c) => c.id === id) ? id : list[0]?.id ?? ""));
+      // 가장 최근에 대화한 방을 먼저 엶
+      const recent = [...list].sort(
+        (a, b) => ms(b.messages[b.messages.length - 1]?.at) - ms(a.messages[a.messages.length - 1]?.at),
+      )[0];
+      setActiveId((id) => (list.some((c) => c.id === id) ? id : recent?.id ?? ""));
     })().catch(() => {});
   }, [profile]);
 
@@ -106,39 +188,68 @@ export default function Chat() {
       .then(({ data }) => data && setMembers(data as Member[]));
   }, []);
 
-  // 실시간 수신: 열려있는 대화방을 4초마다 동기화 (상대방 메시지 반영)
+  // 실시간 수신: 5초마다 새 대화방·새 메시지를 가져와 목록(안 읽음·순서)과 열린 대화에 반영
   useEffect(() => {
-    if (!isSupabaseConfigured || !activeId) return;
+    if (!isSupabaseConfigured) return;
     let stop = false;
     const tick = async () => {
-      const { data: ms } = await supabase
-        .from("messages")
-        .select("*")
-        .eq("conversation_id", activeId)
-        .order("created_at", { ascending: true });
-      if (stop || !ms) return;
-      const messages = mapMsgs(ms, profile?.id);
-      setConvs((prev) =>
-        prev.map((c) => {
-          if (c.id !== activeId) return c;
-          if (c.messages.length === messages.length) return c; // 변화 없음
-          const grew = messages.length > c.messages.length;
-          if (grew) scrollToBottom();
+      if (!lastAtRef.current) return; // 첫 로딩 전
+      const [{ data: cs }, { data: fresh }] = await Promise.all([
+        supabase.from("conversations").select("*").order("sort", { ascending: true }),
+        supabase.from("messages").select("*").gt("created_at", lastAtRef.current).order("created_at", { ascending: true }),
+      ]);
+      if (stop) return;
+      const rows = (fresh || []) as { created_at: string }[];
+      if (rows.length) lastAtRef.current = rows[rows.length - 1].created_at;
+      const by = groupByConv(rows);
+      const seen = visibleRef.current;
+      let sawNew = "";
+      setConvs((prev) => {
+        let next = prev;
+        if (cs) {
+          const ids = new Set((cs as Conversation[]).map((c) => c.id));
+          next = next.filter((c) => ids.has(c.id));
+          for (const c of cs as Conversation[])
+            if (!next.some((x) => x.id === c.id)) next = [...next, { ...c, messages: [], unread: 0, last: "" }];
+        }
+        if (!rows.length) return next === prev ? prev : next;
+        return next.map((c) => {
+          const add = mapMsgs(by[c.id] || [], profile?.id).filter((m) => !c.messages.some((x) => x.id === m.id));
+          if (!add.length) return c;
+          // 내가 방금 보낸 임시 메시지는 서버 메시지로 교체
+          const kept = c.messages.filter(
+            (x) => !(x.id?.startsWith("tmp") && add.some((a) => a.me && a.body === x.body)),
+          );
+          const messages = [...kept, ...add];
+          const incoming = add.filter((m) => !m.me).length;
+          if (c.id === seen && incoming) sawNew = messages[messages.length - 1]?.at || "now";
           return {
             ...c,
             messages,
             last: messages[messages.length - 1]?.created_at ?? c.last,
+            unread: c.id === seen ? 0 : (c.unread || 0) + incoming,
           };
-        }),
-      );
+        });
+      });
+      if (sawNew) {
+        markRead(seen, sawNew);
+        scrollToBottom();
+      }
     };
-    const t = setInterval(tick, 4000);
+    const t = setInterval(tick, 5000);
     return () => {
       stop = true;
       clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, profile?.id]);
+  }, [profile?.id]);
+
+  // 대화방이 화면에 펼쳐지면 읽음 처리
+  useEffect(() => {
+    const c = convs.find((x) => x.id === visibleId);
+    if (c?.unread) markRead(c.id, c.messages[c.messages.length - 1]?.at);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleId, convs]);
 
   async function createConv() {
     if (!creator) return;
@@ -234,6 +345,9 @@ export default function Chat() {
       ? { ...c, name: other.name, init: other.init || other.name.charAt(0), avatar_bg: other.avatar_bg || c.avatar_bg, role_label: other.dept || "" }
       : c;
   });
+  // 최근 대화가 맨 위로 (메시지가 없는 방은 만든 순서)
+  const lastMs = (c: Conv) => ms(c.messages[c.messages.length - 1]?.at) || ms(c.created_at);
+  view.sort((a, b) => lastMs(b) - lastMs(a));
   const active = view.find((c) => c.id === activeId) || view[0];
   const isGroup = !!active?.is_group;
 
@@ -249,9 +363,10 @@ export default function Chat() {
   }, [activeId]);
 
   function openConv(id: string) {
-    setConvs((prev) => prev.map((c) => (c.id === id ? { ...c, unread: 0 } : c)));
     setActiveId(id);
     setThreadOpen(true);
+    const c = convs.find((x) => x.id === id);
+    markRead(id, c?.messages[c.messages.length - 1]?.at);
   }
 
   function deleteConv(id: string) {
@@ -269,28 +384,81 @@ export default function Chat() {
     flash("채팅방을 삭제했습니다");
   }
 
-  async function send() {
-    const body = draft.trim();
-    if (!body || !active) return;
-    const msg: ChatMsg = { me: true, body, created_at: "방금" };
+  async function send(file?: { stored: string; name: string }) {
+    const body = file ? "" : draft.trim();
+    if ((!body && !file) || !active) return;
+    const tmpId = "tmp" + Date.now();
+    const msg: ChatMsg = {
+      id: tmpId,
+      at: new Date().toISOString(),
+      me: true,
+      body,
+      created_at: "방금",
+      attachment: file?.stored ?? null,
+      attachment_name: file?.name ?? "",
+    };
+    const convId = active.id;
     setConvs((prev) =>
-      prev.map((c) =>
-        c.id === active.id
-          ? { ...c, messages: [...c.messages, msg], last: "방금" }
-          : c,
-      ),
+      prev.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, msg], last: "방금" } : c)),
     );
-    setDraft("");
+    if (!file) setDraft("");
     scrollToBottom();
     if (isSupabaseConfigured) {
-      await supabase.from("messages").insert({
-        conversation_id: active.id,
-        sender_id: profile?.id ?? null,
-        author: profile?.name ?? "",
-        init: profile?.init ?? null,
-        avatar_bg: profile?.avatar_bg ?? "#84908A",
-        body,
-      });
+      const { data, error } = await supabase
+        .from("messages")
+        .insert({
+          conversation_id: convId,
+          sender_id: profile?.id ?? null,
+          author: profile?.name ?? "",
+          init: profile?.init ?? null,
+          avatar_bg: profile?.avatar_bg ?? "#84908A",
+          body,
+          attachment: file?.stored ?? null,
+          attachment_name: file?.name ?? "",
+        })
+        .select()
+        .single();
+      if (error) {
+        flash("메시지를 보내지 못했습니다");
+        setConvs((prev) =>
+          prev.map((c) => (c.id === convId ? { ...c, messages: c.messages.filter((x) => x.id !== tmpId) } : c)),
+        );
+        return;
+      }
+      // 임시 메시지를 서버 메시지로 교체 (이미 폴링으로 들어왔으면 임시만 제거)
+      const real = mapMsgs([data], profile?.id)[0];
+      setConvs((prev) =>
+        prev.map((c) => {
+          if (c.id !== convId) return c;
+          const has = c.messages.some((x) => x.id === real.id);
+          return {
+            ...c,
+            messages: has
+              ? c.messages.filter((x) => x.id !== tmpId)
+              : c.messages.map((x) => (x.id === tmpId ? real : x)),
+          };
+        }),
+      );
+      markRead(convId, real.at);
+    }
+  }
+
+  async function pickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f || !active) return;
+    if (f.size > 30 * 1024 * 1024) {
+      flash("30MB 이하 파일만 보낼 수 있습니다");
+      return;
+    }
+    setUploading(true);
+    try {
+      const att = await storeUpload(f, "chat");
+      await send({ stored: storedValue(att), name: f.name });
+    } catch {
+      flash("파일을 올리지 못했습니다");
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -337,7 +505,9 @@ export default function Chat() {
           {view.map((d) => {
             const lastMsg = d.messages[d.messages.length - 1];
             const preview =
-              (d.is_group && lastMsg?.author ? lastMsg.author + ": " : "") + (lastMsg?.body || "");
+              (d.is_group && lastMsg?.author ? lastMsg.author + ": " : "") +
+              (lastMsg?.body ||
+                (lastMsg?.attachment ? (isImage(lastMsg.attachment_name) ? "📷 사진" : "📎 " + lastMsg.attachment_name) : ""));
             const showOnline = d.online && !d.is_group;
             return (
               <div
@@ -369,16 +539,16 @@ export default function Chat() {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                    <span style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: "nowrap" }}>{d.name}</span>
+                    <span style={{ fontSize: 13.5, fontWeight: d.unread ? 800 : 600, whiteSpace: "nowrap" }}>{d.name}</span>
                     <span style={{ fontSize: 11, color: "#84908A", whiteSpace: "nowrap" }}>{d.last}</span>
                   </div>
-                  <div style={{ fontSize: 12.5, color: "#84908A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>
+                  <div style={{ fontSize: 12.5, color: d.unread ? "#1A1C1F" : "#84908A", fontWeight: d.unread ? 600 : 400, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 2 }}>
                     {preview}
                   </div>
                 </div>
                 {!!d.unread && (
-                  <span style={{ minWidth: 18, height: 18, padding: "0 5px", borderRadius: 20, background: "#0E7B4E", color: "#fff", fontSize: 10.5, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    {d.unread}
+                  <span style={{ minWidth: 20, height: 20, padding: "0 6px", borderRadius: 20, background: "#E5484D", color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    {d.unread > 99 ? "99+" : d.unread}
                   </span>
                 )}
               </div>
@@ -436,7 +606,7 @@ export default function Chat() {
           {active?.messages.map((m, i) => {
             const showSender = isGroup && !m.me;
             return (
-              <div key={i} style={{ display: "flex", gap: 9, justifyContent: m.me ? "flex-end" : "flex-start" }}>
+              <div key={m.id || i} style={{ display: "flex", gap: 9, justifyContent: m.me ? "flex-end" : "flex-start" }}>
                 {showSender && (
                   <div style={{ width: 30, height: 30, borderRadius: "50%", background: m.avatar_bg || "#84908A", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: 12, fontWeight: 700, alignSelf: "flex-end" }}>
                     {m.init}
@@ -448,20 +618,43 @@ export default function Chat() {
                       {m.author}
                     </div>
                   )}
-                  <div
-                    style={{
-                      padding: "11px 15px",
-                      fontSize: 14,
-                      lineHeight: 1.5,
-                      borderRadius: 16,
-                      wordBreak: "break-word",
-                      ...(m.me
-                        ? { background: "linear-gradient(110deg,#0E7B4E,#46D08A)", color: "#fff", borderBottomRightRadius: 4 }
-                        : { background: "#fff", color: "#0C0F0D", border: "1px solid rgba(12,15,13,0.08)", borderBottomLeftRadius: 4 }),
-                    }}
-                  >
-                    {m.body}
-                  </div>
+                  {m.attachment &&
+                    (isImage(m.attachment_name) ? (
+                      <ChatImage stored={m.attachment} name={m.attachment_name || "image"} />
+                    ) : (
+                      <button
+                        onClick={() =>
+                          downloadAttachment(attFrom(m.attachment_name || "file", m.attachment)).then(
+                            (r) => !r.ok && flash("다운로드 실패: " + (r.error || "")),
+                          )
+                        }
+                        style={{ display: "flex", alignItems: "center", gap: 10, maxWidth: "100%", padding: "11px 14px", borderRadius: 14, cursor: "pointer", textAlign: "left", background: "#fff", border: "1px solid rgba(12,15,13,0.12)", color: "#0C0F0D" }}
+                      >
+                        <span style={{ fontSize: 20 }}>📎</span>
+                        <span style={{ minWidth: 0 }}>
+                          <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.attachment_name}</span>
+                          <span style={{ display: "block", fontSize: 11.5, color: "#84908A", marginTop: 1 }}>눌러서 내려받기</span>
+                        </span>
+                      </button>
+                    ))}
+                  {m.body && (
+                    <div
+                      style={{
+                        marginTop: m.attachment ? 6 : 0,
+                        padding: "11px 15px",
+                        fontSize: 14,
+                        lineHeight: 1.5,
+                        borderRadius: 16,
+                        wordBreak: "break-word",
+                        whiteSpace: "pre-wrap",
+                        ...(m.me
+                          ? { background: "linear-gradient(110deg,#0E7B4E,#46D08A)", color: "#fff", borderBottomRightRadius: 4 }
+                          : { background: "#fff", color: "#0C0F0D", border: "1px solid rgba(12,15,13,0.08)", borderBottomLeftRadius: 4 }),
+                      }}
+                    >
+                      {m.body}
+                    </div>
+                  )}
                   <div style={{ fontSize: 10.5, color: "#9AA29C", marginTop: 4, textAlign: m.me ? "right" : "left" }}>
                     {m.created_at}
                   </div>
@@ -472,6 +665,16 @@ export default function Chat() {
         </div>
 
         <div style={{ padding: "14px 18px", borderTop: "1px solid rgba(12,15,13,0.08)", display: "flex", alignItems: "center", gap: 10 }}>
+          <input ref={fileRef} type="file" hidden onChange={pickFile} />
+          <button
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading}
+            title="사진·파일 첨부"
+            aria-label="사진·파일 첨부"
+            style={{ width: 44, height: 44, flexShrink: 0, border: "1.5px solid rgba(12,15,13,0.12)", borderRadius: "50%", background: "#fff", fontSize: 18, cursor: uploading ? "default" : "pointer", opacity: uploading ? 0.5 : 1 }}
+          >
+            {uploading ? "…" : "📎"}
+          </button>
           <input
             className="fld"
             value={draft}
