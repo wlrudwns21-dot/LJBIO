@@ -5,8 +5,8 @@ import { Modal, useToast } from "../ui";
 import { demoConversations, demoMembers, demoMe } from "../data/demo";
 import type { Conversation } from "@/types/database";
 
-type Member = { name: string; email: string; dept: string; init: string | null; avatar_bg: string };
-type Creator = { mode: "dm" | "group"; name: string; memberEmail: string };
+type Member = { id?: string; name: string; email: string; dept: string; init: string | null; avatar_bg: string };
+type Creator = { mode: "dm" | "group"; name: string; memberEmail: string; everyone: boolean; groupEmails: string[] };
 
 type ChatMsg = {
   author?: string;
@@ -101,7 +101,7 @@ export default function Chat() {
     if (!isSupabaseConfigured) return;
     supabase
       .from("profiles")
-      .select("name,email,dept,init,avatar_bg")
+      .select("id,name,email,dept,init,avatar_bg")
       .eq("status", "approved")
       .then(({ data }) => data && setMembers(data as Member[]));
   }, []);
@@ -150,14 +150,25 @@ export default function Chat() {
         flash("대화방 이름을 입력하세요");
         return;
       }
+      const picked = members.filter((x) => creator.groupEmails.includes(x.email));
+      if (!creator.everyone && picked.length === 0) {
+        flash("참여할 직원을 선택하세요");
+        return;
+      }
+      // 전 직원 방은 member_ids = null, 그 외에는 나 + 선택한 직원만 볼 수 있음
+      const ids = creator.everyone
+        ? null
+        : [profile?.id, ...picked.map((x) => x.id)].filter((x): x is string => !!x);
       row = {
         name: nm,
         is_group: true,
         role_label: "",
         init: nm.charAt(0),
         avatar_bg: "#0C0F0D",
-        members: 1,
+        members: creator.everyone ? members.length : picked.length + 1,
         sort: maxSort + 1,
+        member_ids: ids,
+        created_by: profile?.id ?? null,
       };
     } else {
       const m = members.find((x) => x.email === creator.memberEmail);
@@ -165,7 +176,13 @@ export default function Chat() {
         flash("대화 상대를 선택하세요");
         return;
       }
-      if (convs.some((c) => !c.is_group && c.name === m.name)) {
+      if (
+        convs.some(
+          (c) =>
+            !c.is_group &&
+            (c.member_ids ? !!m.id && c.member_ids.includes(m.id) : c.name === m.name),
+        )
+      ) {
         flash("이미 대화방이 있습니다");
         return;
       }
@@ -177,10 +194,17 @@ export default function Chat() {
         avatar_bg: m.avatar_bg || "#7A4DD1",
         members: 0,
         sort: maxSort + 1,
+        // 1:1 대화는 나와 상대 두 사람만 볼 수 있음
+        member_ids: [profile?.id, m.id].filter((x): x is string => !!x),
+        created_by: profile?.id ?? null,
       };
     }
     if (isSupabaseConfigured) {
-      const { data } = await supabase.from("conversations").insert(row).select().single();
+      const { data, error } = await supabase.from("conversations").insert(row).select().single();
+      if (error) {
+        flash("대화방을 만들지 못했습니다");
+        return;
+      }
       if (data) {
         const c = { ...(data as Conversation), messages: [], unread: 0, last: "" } as Conv;
         setConvs((prev) => [...prev, c]);
@@ -202,7 +226,15 @@ export default function Chat() {
     flash("대화방을 만들었습니다");
   }
 
-  const active = convs.find((c) => c.id === activeId) || convs[0];
+  // 1:1 대화는 '나'가 아닌 상대방의 이름·아바타로 표시 (양쪽 모두 올바른 상대가 보이도록)
+  const view: Conv[] = convs.map((c) => {
+    if (c.is_group || !c.member_ids) return c;
+    const other = members.find((m) => !!m.id && c.member_ids!.includes(m.id) && m.id !== profile?.id);
+    return other
+      ? { ...c, name: other.name, init: other.init || other.name.charAt(0), avatar_bg: other.avatar_bg || c.avatar_bg, role_label: other.dept || "" }
+      : c;
+  });
+  const active = view.find((c) => c.id === activeId) || view[0];
   const isGroup = !!active?.is_group;
 
   function scrollToBottom() {
@@ -290,7 +322,7 @@ export default function Chat() {
             <h3 style={{ fontSize: 16, fontWeight: 700 }}>메시지</h3>
             <button
               className="pbtn"
-              onClick={() => setCreator({ mode: "dm", name: "", memberEmail: "" })}
+              onClick={() => setCreator({ mode: "dm", name: "", memberEmail: "", everyone: false, groupEmails: [] })}
               style={{ padding: "7px 12px", border: "none", borderRadius: 8, background: "linear-gradient(110deg,#0E7B4E,#46D08A)", color: "#fff", fontSize: 12.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}
             >
               + 새 대화
@@ -302,7 +334,7 @@ export default function Chat() {
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 8px 12px" }}>
-          {convs.map((d) => {
+          {view.map((d) => {
             const lastMsg = d.messages[d.messages.length - 1];
             const preview =
               (d.is_group && lastMsg?.author ? lastMsg.author + ": " : "") + (lastMsg?.body || "");
@@ -502,6 +534,42 @@ export default function Chat() {
                   autoFocus
                   style={{ marginTop: 5, width: "100%", padding: "11px 13px", border: "1.5px solid rgba(12,15,13,0.12)", borderRadius: 9, fontSize: 14 }}
                 />
+                <label style={{ display: "block", marginTop: 14, fontSize: 12.5, fontWeight: 600, color: "#4A4C55" }}>
+                  참여자 <span style={{ color: "#84908A", fontWeight: 500 }}>(선택한 사람만 이 대화방을 볼 수 있습니다)</span>
+                </label>
+                <label style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, fontWeight: 600, cursor: "pointer" }}>
+                  <input type="checkbox" checked={creator.everyone} onChange={(e) => setCreator({ ...creator, everyone: e.target.checked })} />
+                  전 직원 공개 대화방
+                </label>
+                {!creator.everyone && (
+                  <div style={{ marginTop: 8, maxHeight: 200, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+                    {members
+                      .filter((m) => m.email !== myEmail)
+                      .map((m) => {
+                        const sel = creator.groupEmails.includes(m.email);
+                        return (
+                          <div
+                            key={m.email}
+                            onClick={() =>
+                              setCreator({
+                                ...creator,
+                                groupEmails: sel ? creator.groupEmails.filter((x) => x !== m.email) : [...creator.groupEmails, m.email],
+                              })
+                            }
+                            style={{ display: "flex", alignItems: "center", gap: 11, padding: "8px 11px", borderRadius: 10, cursor: "pointer", border: `1.5px solid ${sel ? "#0E7B4E" : "transparent"}`, background: sel ? "rgba(14,123,78,0.06)" : "transparent" }}
+                          >
+                            <div style={{ width: 30, height: 30, borderRadius: "50%", background: m.avatar_bg, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontWeight: 700, fontSize: 12 }}>
+                              {m.init || m.name.charAt(0)}
+                            </div>
+                            <div style={{ flex: 1, fontSize: 13.5, fontWeight: 600 }}>
+                              {m.name} <span style={{ fontSize: 11.5, color: "#84908A", fontWeight: 500 }}>{m.dept}</span>
+                            </div>
+                            {sel && <span style={{ color: "#0E7B4E", fontWeight: 700 }}>✓</span>}
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
             ) : (
               <div style={{ marginTop: 16 }}>

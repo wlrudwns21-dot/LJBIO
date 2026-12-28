@@ -71,12 +71,16 @@ Deno.serve(async (req) => {
     } else if (table === "messages" && op === "INSERT") {
       const { data: conv } = await admin
         .from("conversations")
-        .select("name,is_group")
+        .select("name,is_group,member_ids")
         .eq("id", r.conversation_id)
         .maybeSingle();
-      const notMe = (p: Profile) => p.user_id !== r.sender_id && p.name !== r.author;
+      const notMe = (p: Profile) => p.id !== r.sender_id && p.name !== r.author;
       let to: Profile[] = [];
-      if (conv?.is_group) {
+      const ids = (conv?.member_ids as string[] | null) || null;
+      if (ids) {
+        // 참여자가 지정된 대화방: 참여자에게만
+        to = all.filter((p) => ids.includes(p.id) && notMe(p));
+      } else if (conv?.is_group) {
         to = all.filter(notMe);
       } else if (conv) {
         // 1:1 대화: 대화 상대(대화방 이름) + 이 대화에 글을 쓴 적 있는 사람

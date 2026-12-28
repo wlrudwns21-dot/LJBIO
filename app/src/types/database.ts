@@ -119,6 +119,9 @@ export interface Conversation {
   avatar_bg: string;
   members: number;
   sort: number;
+  /** 참여자(프로필 id). null이면 전 직원 공개 대화방 */
+  member_ids?: string[] | null;
+  created_by?: string | null;
   created_at: string;
 }
 
