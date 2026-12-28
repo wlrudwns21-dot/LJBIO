@@ -85,6 +85,8 @@ export interface Task {
   project_id?: string | null;
   /** 확인사항 / 비고 (주간보고에 표시) */
   note?: string;
+  /** 완료 처리된 시각 (DB 트리거가 기록). 2주 지나면 목록에서 자동 숨김 */
+  done_at?: string | null;
   created_at: string;
 }
 

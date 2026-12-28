@@ -150,11 +150,21 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
       : projectId === "none"
         ? !t.project_id
         : t.project_id === projectId;
-  const filtered = tasks.filter(
-    (t) => matchProject(t) && (taskFilter === "전체" || t.field === taskFilter),
-  );
+
   // 이 화면 범위(프로젝트)의 과제들에 실제로 쓰인 분야 + 기본 분야
-  const scopeTasks = useMemo(() => tasks.filter(matchProject), [tasks, projectId]);
+  const allScopeTasks = useMemo(() => tasks.filter(matchProject), [tasks, projectId]);
+  // 완료한 지 2주 지난 과제는 자동으로 숨김 (필요하면 '보기'로 펼침)
+  const [showOld, setShowOld] = useState(false);
+  const isOldDone = (t: TaskFull) =>
+    taskStatus(t) === "done" &&
+    !!t.done_at &&
+    Date.now() - new Date(t.done_at).getTime() > 14 * 86400000;
+  const oldDoneCount = useMemo(() => allScopeTasks.filter(isOldDone).length, [allScopeTasks]);
+  const scopeTasks = useMemo(
+    () => (showOld ? allScopeTasks : allScopeTasks.filter((t) => !isOldDone(t))),
+    [allScopeTasks, showOld],
+  );
+  const filtered = scopeTasks.filter((t) => taskFilter === "전체" || t.field === taskFilter);
   const allFields = useMemo(() => {
     const used = scopeTasks.map((t) => t.field).filter(Boolean);
     return Array.from(new Set([...used, ...FIELD_BASE]));
@@ -184,7 +194,13 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
 
   // 칸반 상태(대기/진행중/검토/완료)를 담당자가 직접 지정
   function setTaskStatus(taskId: string, status: TaskStatus) {
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? { ...t, status, done_at: status === "done" ? (taskStatus(t) === "done" ? t.done_at : new Date().toISOString()) : null }
+          : t,
+      ),
+    );
     persist(() => supabase.from("tasks").update({ status }).eq("id", taskId));
   }
 
@@ -475,6 +491,35 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
   /* ---------------------------------------------------------- render */
   return (
     <div className="fade" style={{ maxWidth: 1240, margin: "0 auto" }}>
+      {oldDoneCount > 0 && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            flexWrap: "wrap",
+            marginBottom: 14,
+            padding: "10px 14px",
+            borderRadius: 12,
+            background: "rgba(12,15,13,0.04)",
+            fontSize: 13,
+            color: "#5A5C65",
+          }}
+        >
+          <span>
+            {showOld ? "완료 후 2주 지난 과제를 함께 보는 중" : "완료 후 2주 지난 과제"}{" "}
+            <b style={{ color: "#0C0F0D" }}>{oldDoneCount}건</b>
+            {showOld ? "" : " 숨김"}
+          </span>
+          <button
+            onClick={() => setShowOld((v) => !v)}
+            style={{ border: "1px solid rgba(12,15,13,0.14)", background: "#fff", borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 600, cursor: "pointer" }}
+          >
+            {showOld ? "다시 숨기기" : "보기"}
+          </button>
+        </div>
+      )}
       {isMobile ? (
         <TasksMobile
           tasks={scopeTasks}

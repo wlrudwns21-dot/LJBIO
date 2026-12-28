@@ -138,7 +138,7 @@ const _wk: [string, string, string, TaskFull["priority"], string, TaskStatus, st
 export const demoTasks: TaskFull[] = _wk.map(([title, field, assignee, priority, due, status, note], i) => {
   const id = "wk" + (i + 1);
   return {
-    id, title, country: "", field, assignee, priority, due, status: status as TaskStatus, note,
+    id, title, country: "", field, assignee, priority, due, status: status as TaskStatus, note, done_at: status === "done" ? due + "T00:00:00Z" : null,
     project_id: null, created_at: "",
     stages: [{ id: id + "s", task_id: id, name: "진행", status: (status === "done" ? "done" : status === "doing" ? "doing" : "todo") as StageStatus, sort: 0, comments: [] }],
   };
