@@ -124,6 +124,13 @@ export default function Chat() {
   const myEmail = profile?.email ?? demoMe.email;
   // 대화방별 마지막으로 읽은 시각 / 가장 최근 메시지 시각(새 메시지 조회 기준)
   const readRef = useRef<Record<string, string>>({});
+  // 읽음 표시용: 대화방별 참여자들의 마지막 읽은 시각 { 대화방: { 프로필: 시각 } }
+  const [reads, setReads] = useState<Record<string, Record<string, string>>>({});
+  const applyReads = (rows: { conversation_id: string; profile_id: string; read_at: string }[]) => {
+    const map: Record<string, Record<string, string>> = {};
+    for (const r of rows) (map[r.conversation_id] ||= {})[r.profile_id] = r.read_at;
+    setReads(map);
+  };
   const lastAtRef = useRef<string>("");
   // 지금 화면에 펼쳐져 있는 대화방 (모바일은 대화방을 열었을 때만)
   const visibleId = !isMobile || threadOpen ? activeId : "";
@@ -150,13 +157,13 @@ export default function Chat() {
       const [{ data: cs }, { data: all }, { data: rs }] = await Promise.all([
         supabase.from("conversations").select("*").order("sort", { ascending: true }),
         supabase.from("messages").select("*").order("created_at", { ascending: true }),
-        profile?.id
-          ? supabase.from("conversation_reads").select("conversation_id,read_at").eq("profile_id", profile.id)
-          : Promise.resolve({ data: [] as { conversation_id: string; read_at: string }[] }),
+        supabase.from("conversation_reads").select("conversation_id,profile_id,read_at"),
       ]);
       if (!cs) return;
+      const allReads = (rs || []) as { conversation_id: string; profile_id: string; read_at: string }[];
+      applyReads(allReads);
       readRef.current = Object.fromEntries(
-        ((rs || []) as { conversation_id: string; read_at: string }[]).map((r) => [r.conversation_id, r.read_at]),
+        allReads.filter((r) => r.profile_id === profile?.id).map((r) => [r.conversation_id, r.read_at]),
       );
       const rows = (all || []) as { created_at: string }[];
       lastAtRef.current = rows.length ? rows[rows.length - 1].created_at : new Date(0).toISOString();
@@ -194,11 +201,13 @@ export default function Chat() {
     let stop = false;
     const tick = async () => {
       if (!lastAtRef.current) return; // 첫 로딩 전
-      const [{ data: cs }, { data: fresh }] = await Promise.all([
+      const [{ data: cs }, { data: fresh }, { data: rs }] = await Promise.all([
         supabase.from("conversations").select("*").order("sort", { ascending: true }),
         supabase.from("messages").select("*").gt("created_at", lastAtRef.current).order("created_at", { ascending: true }),
+        supabase.from("conversation_reads").select("conversation_id,profile_id,read_at"),
       ]);
       if (stop) return;
+      if (rs) applyReads(rs as { conversation_id: string; profile_id: string; read_at: string }[]);
       const rows = (fresh || []) as { created_at: string }[];
       if (rows.length) lastAtRef.current = rows[rows.length - 1].created_at;
       const by = groupByConv(rows);
@@ -462,6 +471,17 @@ export default function Chat() {
     }
   }
 
+  /** 내가 보낸 메시지의 읽음 표시 — 안 읽은 사람 수(모두 읽으면 1:1은 '읽음', 단체방은 표시 없음) */
+  function receipt(m: ChatMsg): string {
+    if (!isSupabaseConfigured || !active || !m.at || m.id?.startsWith("tmp")) return "";
+    const others = (active.member_ids ?? members.map((x) => x.id || "")).filter((id) => id && id !== profile?.id);
+    if (!others.length) return "";
+    const r = reads[active.id] || {};
+    const unread = others.filter((id) => ms(r[id]) < ms(m.at)).length;
+    if (unread > 0) return String(unread);
+    return isGroup ? "" : "읽음";
+  }
+
   const activeStatus = isGroup
     ? `👥 임직원 ${active?.members || 0}명 참여`
     : active?.online
@@ -656,6 +676,11 @@ export default function Chat() {
                     </div>
                   )}
                   <div style={{ fontSize: 10.5, color: "#9AA29C", marginTop: 4, textAlign: m.me ? "right" : "left" }}>
+                    {m.me && receipt(m) && (
+                      <span style={{ marginRight: 6, fontWeight: 700, color: receipt(m) === "읽음" ? "#9AA29C" : "#E0A100" }}>
+                        {receipt(m)}
+                      </span>
+                    )}
                     {m.created_at}
                   </div>
                 </div>
