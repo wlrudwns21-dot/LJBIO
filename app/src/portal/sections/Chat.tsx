@@ -121,6 +121,7 @@ export default function Chat() {
   const [creator, setCreator] = useState<Creator | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const taRef = useRef<HTMLTextAreaElement>(null);
   const [uploading, setUploading] = useState(false);
   const isMobile = useIsMobile();
   const myEmail = profile?.email ?? demoMe.email;
@@ -374,6 +375,14 @@ export default function Chat() {
   useEffect(() => {
     scrollToBottom();
   }, [activeId, threadOpen]);
+
+  // 입력창 높이를 내용에 맞춰 늘림 (최대 5줄 정도)
+  useEffect(() => {
+    const el = taRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight + 3, 120) + "px";
+  }, [draft]);
 
   function openConv(id: string) {
     setActiveId(id);
@@ -703,7 +712,7 @@ export default function Chat() {
           })}
         </div>
 
-        <div style={{ padding: "14px 18px", borderTop: "1px solid rgba(12,15,13,0.08)", display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ padding: "14px 18px", borderTop: "1px solid rgba(12,15,13,0.08)", display: "flex", alignItems: "flex-end", gap: 10 }}>
           <input ref={fileRef} type="file" hidden onChange={pickFile} />
           <button
             onClick={() => fileRef.current?.click()}
@@ -714,18 +723,21 @@ export default function Chat() {
           >
             {uploading ? "…" : "📎"}
           </button>
-          <input
+          <textarea
+            ref={taRef}
             className="fld"
+            rows={1}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              // PC: Enter 전송 · Shift+Enter 줄바꿈 / 모바일: Enter는 줄바꿈, 전송은 버튼으로만
+              if (e.key === "Enter" && !e.shiftKey && !isMobile && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 send();
               }
             }}
             placeholder="메시지를 입력하세요…"
-            style={{ flex: 1, minWidth: 0, padding: "12px 15px", border: "1.5px solid rgba(12,15,13,0.12)", borderRadius: 22, fontSize: 14 }}
+            style={{ flex: 1, minWidth: 0, padding: "12px 15px", border: "1.5px solid rgba(12,15,13,0.12)", borderRadius: 22, fontSize: 14, lineHeight: 1.4, fontFamily: "inherit", resize: "none", maxHeight: 120, display: "block" }}
           />
           <button
             className="pbtn"

@@ -827,3 +827,30 @@
     box-sizing: border-box;
   }
 }
+@media (max-width: 860px) {
+  /* 전체 화면 대화방·메일: 100dvh 대신 화면 네 변에 붙여 채움.
+     (iPhone 홈 화면 앱에서 dvh가 실제 화면과 달라 아래가 잘리던 문제 방지) */
+  .g-chat.chat-open,
+  .g-mail.mail-open {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: auto !important;
+    max-height: none !important;
+  }
+}
+@media (max-width: 860px) {
+  /* 어떤 요소가 화면 폭을 넘쳐도 페이지 전체가 넓어지지 않게 차단
+     (넓어지면 iPhone이 화면 전체를 축소해 보여줌) */
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+  .g-chat.chat-open,
+  .g-mail.mail-open {
+    width: 100%;
+    max-width: 100vw !important;
+  }
+}
