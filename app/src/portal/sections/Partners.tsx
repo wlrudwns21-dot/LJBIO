@@ -74,9 +74,9 @@ async function persist(fn: () => PromiseLike<unknown>) {
 
 export default function Partners() {
   const flash = useToast();
-  const [partners, setPartners] = useState<Partner[]>(demoPartners);
+  const [partners, setPartners] = useState<Partner[]>(isSupabaseConfigured ? [] : demoPartners);
   const [contractTypes, setContractTypes] = useState<string[]>(demoContractTypes);
-  const [segments, setSegments] = useState<Segment[]>(demoSegments);
+  const [segments, setSegments] = useState<Segment[]>(isSupabaseConfigured ? [] : demoSegments);
   const [filter, setFilter] = useState("전체");
   const [editor, setEditor] = useState<Editor | null>(null);
 

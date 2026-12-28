@@ -101,9 +101,9 @@ export default function Approvals() {
   const meIsMaster = isMaster(me);
   const flash = useToast();
 
-  const [approvals, setApprovals] = useState<Approval[]>(demoApprovals);
-  const [segments, setSegments] = useState<Segment[]>(demoSegments);
-  const [members, setMembers] = useState<Approver[]>(demoMembers as Approver[]);
+  const [approvals, setApprovals] = useState<Approval[]>(isSupabaseConfigured ? [] : demoApprovals);
+  const [segments, setSegments] = useState<Segment[]>(isSupabaseConfigured ? [] : demoSegments);
+  const [members, setMembers] = useState<Approver[]>(isSupabaseConfigured ? [] : (demoMembers as Approver[]));
   const [filter, setFilter] = useState<string>("전체");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [selId, setSelId] = useState<string | null>(null);

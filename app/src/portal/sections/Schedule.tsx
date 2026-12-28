@@ -48,7 +48,7 @@ const lbl: React.CSSProperties = { fontSize: 12.5, fontWeight: 600, color: "#4A4
 export default function Schedule() {
   const flash = useToast();
   const { profile } = useAuth();
-  const [events, setEvents] = useState<CalendarEvent[]>(demoEvents);
+  const [events, setEvents] = useState<CalendarEvent[]>(isSupabaseConfigured ? [] : demoEvents);
   const [editor, setEditor] = useState<Editor | null>(null);
 
   const now = new Date();

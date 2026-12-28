@@ -31,7 +31,7 @@ export default function Hr() {
     init: profile?.init ?? demoMe.init,
     avatar_bg: profile?.avatar_bg ?? "#0E7B4E",
   };
-  const [leaves, setLeaves] = useState<Leave[]>(demoLeaves);
+  const [leaves, setLeaves] = useState<Leave[]>(isSupabaseConfigured ? [] : demoLeaves);
   const [newReq, setNewReq] = useState<NewReq | null>(null);
 
   useEffect(() => {

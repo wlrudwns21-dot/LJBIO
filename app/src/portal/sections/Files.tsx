@@ -101,12 +101,12 @@ export default function Files() {
   const live = isSupabaseConfigured; // 실서버 모드면 더미 대신 로딩 표시
   const [loading, setLoading] = useState(live);
   const [files, setFiles] = useState<FileRow[]>(live ? [] : demoFiles);
-  const [segments, setSegments] = useState<Segment[]>(demoSegments);
-  const [subcats, setSubcats] = useState<FileSubcat[]>(demoFileSubcats);
+  const [segments, setSegments] = useState<Segment[]>(isSupabaseConfigured ? [] : demoSegments);
+  const [subcats, setSubcats] = useState<FileSubcat[]>(isSupabaseConfigured ? [] : demoFileSubcats);
   const [partnerNames, setPartnerNames] = useState<string[]>(
-    demoPartners.map((p) => p.name),
+    isSupabaseConfigured ? [] : demoPartners.map((p) => p.name),
   );
-  const [members, setMembers] = useState<Member[]>(demoMembers as Member[]);
+  const [members, setMembers] = useState<Member[]>(isSupabaseConfigured ? [] : (demoMembers as Member[]));
   const [segFilter, setSegFilter] = useState<string>("전체");
   const [subFilter, setSubFilter] = useState<string>("전체"); // 2차 분류 필터
   const [upload, setUpload] = useState<Upload | null>(null);

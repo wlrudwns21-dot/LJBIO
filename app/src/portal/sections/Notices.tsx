@@ -26,7 +26,7 @@ async function persist(fn: () => PromiseLike<unknown>) {
 
 export default function Notices() {
   const flash = useToast();
-  const [notices, setNotices] = useState<Notice[]>(demoNotices);
+  const [notices, setNotices] = useState<Notice[]>(isSupabaseConfigured ? [] : demoNotices);
   const [filter, setFilter] = useState("전체");
   const [editor, setEditor] = useState<Editor | null>(null);
 

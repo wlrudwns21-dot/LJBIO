@@ -105,7 +105,7 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
   const meName = profile?.name ?? "지경준";
   const meInit = profile?.init ?? meName.charAt(0);
   const meBg = profile?.avatar_bg ?? "#0E7B4E";
-  const [tasks, setTasks] = useState<TaskFull[]>(demoTasks);
+  const [tasks, setTasks] = useState<TaskFull[]>(isSupabaseConfigured ? [] : demoTasks);
   const [taskFilter, setTaskFilter] = useState("전체");
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -114,7 +114,7 @@ export default function Tasks({ projectId }: { projectId?: string | "none" | nul
   const [pdfBusy, setPdfBusy] = useState(false);
   const reportRef = useRef<HTMLDivElement>(null);
   // 담당자 후보: 실제 가입·승인된 직원만 (미설정 시 데모 명단)
-  const [members, setMembers] = useState<Member[]>(demoMembers as Member[]);
+  const [members, setMembers] = useState<Member[]>(isSupabaseConfigured ? [] : (demoMembers as Member[]));
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;

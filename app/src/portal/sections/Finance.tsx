@@ -68,7 +68,7 @@ export default function Finance() {
   const canFinDetail = !isSupabaseConfigured || isMaster(profile) || !!profile?.is_ceo;
   const meName = profile?.name ?? "지경준";
 
-  const [segments, setSegments] = useState<Segment[]>(demoSegments);
+  const [segments, setSegments] = useState<Segment[]>(isSupabaseConfigured ? [] : demoSegments);
   const [txns, setTxns] = useState<FinTxn[]>(isSupabaseConfigured ? [] : demoFinTxns);
   const [accounts, setAccounts] = useState<FinAccount[]>(isSupabaseConfigured ? [] : demoFinAccounts);
   const [acctMgr, setAcctMgr] = useState(false);

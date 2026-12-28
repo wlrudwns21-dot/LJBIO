@@ -19,7 +19,7 @@ const FILTERS: [string, string][] = [
 
 export default function Inquiries() {
   const flash = useToast();
-  const [items, setItems] = useState<Inquiry[]>(demoInquiries);
+  const [items, setItems] = useState<Inquiry[]>(isSupabaseConfigured ? [] : demoInquiries);
   const [filter, setFilter] = useState("전체");
 
   useEffect(() => {

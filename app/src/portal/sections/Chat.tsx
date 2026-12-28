@@ -111,11 +111,13 @@ function ChatImage({ stored, name }: { stored: string; name: string }) {
 export default function Chat() {
   const { profile } = useAuth();
   const flash = useToast();
-  const [convs, setConvs] = useState<Conv[]>(cloneDemo);
-  const [activeId, setActiveId] = useState<string>(demoConversations[0]?.id ?? "");
+  // 실서버에서는 빈 상태로 시작(예시 대화방이 잠깐 보였다 사라지는 현상 방지)
+  const [convs, setConvs] = useState<Conv[]>(() => (isSupabaseConfigured ? [] : cloneDemo()));
+  const [loaded, setLoaded] = useState(!isSupabaseConfigured);
+  const [activeId, setActiveId] = useState<string>(isSupabaseConfigured ? "" : demoConversations[0]?.id ?? "");
   const [draft, setDraft] = useState("");
   const [threadOpen, setThreadOpen] = useState(false); // mobile: show thread full-screen
-  const [members, setMembers] = useState<Member[]>(demoMembers as Member[]);
+  const [members, setMembers] = useState<Member[]>(isSupabaseConfigured ? [] : (demoMembers as Member[]));
   const [creator, setCreator] = useState<Creator | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -183,7 +185,9 @@ export default function Chat() {
         (a, b) => ms(b.messages[b.messages.length - 1]?.at) - ms(a.messages[a.messages.length - 1]?.at),
       )[0];
       setActiveId((id) => (list.some((c) => c.id === id) ? id : recent?.id ?? ""));
-    })().catch(() => {});
+    })()
+      .catch(() => {})
+      .finally(() => setLoaded(true));
   }, [profile]);
 
   useEffect(() => {
@@ -522,6 +526,14 @@ export default function Chat() {
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 8px 12px" }}>
+          {!loaded && (
+            <div style={{ padding: "26px 12px", textAlign: "center", fontSize: 13, color: "#84908A" }}>대화방을 불러오는 중…</div>
+          )}
+          {loaded && view.length === 0 && (
+            <div style={{ padding: "26px 12px", textAlign: "center", fontSize: 13, color: "#84908A", lineHeight: 1.6 }}>
+              아직 대화방이 없습니다.<br />+ 새 대화로 시작해 보세요.
+            </div>
+          )}
           {view.map((d) => {
             const lastMsg = d.messages[d.messages.length - 1];
             const preview =

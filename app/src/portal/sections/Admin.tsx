@@ -72,14 +72,14 @@ export default function Admin() {
   const canAccess = meMaster; // 관리자 탭은 마스터(지경준)만 접근
 
   const [pending, setPending] = useState<PendingRow[]>(
-    demoPending as PendingRow[],
+    isSupabaseConfigured ? [] : (demoPending as PendingRow[]),
   );
   const [members, setMembers] = useState<MemberRow[]>(
-    demoMembers as MemberRow[],
+    isSupabaseConfigured ? [] : (demoMembers as MemberRow[]),
   );
-  const [segments, setSegments] = useState<Segment[]>(demoSegments);
+  const [segments, setSegments] = useState<Segment[]>(isSupabaseConfigured ? [] : demoSegments);
   // 파일 관리 2차 분류(사업 부문별 세부 분류) + 부문별 새 분류 입력값
-  const [subcats, setSubcats] = useState<FileSubcat[]>(demoFileSubcats);
+  const [subcats, setSubcats] = useState<FileSubcat[]>(isSupabaseConfigured ? [] : demoFileSubcats);
   const [newSub, setNewSub] = useState<Record<string, string>>({});
   const [contractTypes, setContractTypes] = useState<CtRow[]>(
     demoContractTypes.map((name, i) => ({ id: "ct" + i, name })),
