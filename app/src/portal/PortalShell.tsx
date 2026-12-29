@@ -8,7 +8,7 @@ import { SECTIONS, type SectionKey } from "./sections/registry";
 import { SectionNavContext } from "./nav";
 import { Modal, useToast } from "./ui";
 import { MobileTabBar, MobileMoreSheet } from "./MobileNav";
-import { getPushState, enablePush, disablePush, needsInstall, type PushState } from "@/lib/push";
+import { getPushState, enablePush, disablePush, needsInstall, inAppBrowser, platform, externalBrowserUrl, type PushState } from "@/lib/push";
 
 /* 로그인한 사용자가 스스로 비밀번호를 바꾸는 모달 (임시 비번 → 새 비번) */
 function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -68,6 +68,81 @@ function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => 
         </button>
         <button onClick={submit} disabled={busy} className="pbtn" style={{ padding: "11px 24px", border: "none", borderRadius: 9, background: busy ? "#9AA29C" : "linear-gradient(110deg,#0E7B4E,#46D08A)", color: "#fff", fontSize: 14, fontWeight: 600, cursor: busy ? "default" : "pointer" }}>
           {busy ? "변경 중…" : "변경"}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/* 알림을 켤 수 없을 때: 상황(다른 앱 안 브라우저 · 미설치 · 차단)과 기종에 맞는 해결 방법 안내 */
+type PushHelpKind = "inapp" | "install" | "denied" | "unsupported";
+function PushHelpModal({ kind, onClose, onRetry }: { kind: PushHelpKind | null; onClose: () => void; onRetry: () => void }) {
+  if (!kind) return null;
+  const os = platform();
+  const ext = externalBrowserUrl();
+  const title =
+    kind === "inapp" ? "다른 앱 안에서 열려 있습니다"
+    : kind === "install" ? "홈 화면에 추가한 뒤 켤 수 있습니다"
+    : kind === "denied" ? "알림이 차단되어 있습니다"
+    : "이 브라우저는 알림을 지원하지 않습니다";
+  const steps: string[] =
+    kind === "inapp"
+      ? [
+          "카카오톡·네이버 등 앱 안의 화면에서는 알림을 켤 수 없습니다.",
+          os === "ios" ? "Safari를 열어 www.bio-lj.com/portal 에 접속하세요." : "Chrome을 열어 www.bio-lj.com/portal 에 접속하세요.",
+          os === "ios" ? "공유 버튼 → '홈 화면에 추가' 후 그 아이콘으로 실행해 알림을 켭니다." : "⋮ 메뉴 → '앱 설치' 후 알림을 켭니다.",
+        ]
+      : kind === "install"
+        ? [
+            "Safari로 www.bio-lj.com/portal 에 접속합니다.",
+            "아래쪽 공유 버튼 → '홈 화면에 추가'를 누릅니다.",
+            "홈 화면의 LJ-BIO 아이콘으로 실행한 뒤 알림 스위치를 누릅니다.",
+            "iOS 16.4 이상이어야 합니다. (설정 → 일반 → 정보에서 확인)",
+          ]
+        : kind === "denied"
+          ? os === "android"
+            ? [
+                "주소창 왼쪽 자물쇠(조절) 아이콘 → 권한 → 알림 → '허용'으로 바꿉니다.",
+                "안 보이면 Chrome ⋮ → 설정 → 사이트 설정 → 알림 → 차단됨 목록의 bio-lj.com → 허용",
+                "폰 설정 → 애플리케이션 → Chrome(설치했다면 LJ-BIO도) → 알림 → 허용",
+                "이 화면으로 돌아와 아래 '다시 시도'를 누릅니다.",
+              ]
+            : os === "ios"
+              ? [
+                  "iPhone 설정 → 알림 → LJ-BIO → '알림 허용'을 켭니다.",
+                  "목록에 LJ-BIO가 없으면 홈 화면 아이콘을 삭제하고 Safari에서 다시 '홈 화면에 추가'합니다.",
+                  "이 화면으로 돌아와 아래 '다시 시도'를 누릅니다.",
+                ]
+              : [
+                  "주소창 왼쪽 자물쇠(조절) 아이콘을 누릅니다.",
+                  "'알림'을 '허용'으로 바꿉니다. (또는 '권한 재설정')",
+                  "아래 '다시 시도'를 누릅니다.",
+                ]
+          : ["Chrome, Edge, Safari 최신 버전에서 열어 주세요."];
+  return (
+    <Modal open onClose={onClose} width={440}>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.35 }}>🔔 {title}</h2>
+        <span onClick={onClose} style={{ cursor: "pointer", fontSize: 22, color: "#84908A", lineHeight: 1 }}>×</span>
+      </div>
+      <ol style={{ margin: "14px 0 0", paddingLeft: 20, display: "flex", flexDirection: "column", gap: 9, fontSize: 14, lineHeight: 1.55, color: "#2A2D33" }}>
+        {steps.map((t, i) => (
+          <li key={i}>{t}</li>
+        ))}
+      </ol>
+      <div style={{ marginTop: 20, display: "flex", justifyContent: "flex-end", gap: 10, flexWrap: "wrap" }}>
+        {kind === "inapp" && ext && (
+          <a href={ext} className="pbtn" style={{ textDecoration: "none", padding: "11px 18px", borderRadius: 9, background: "linear-gradient(110deg,#0E7B4E,#46D08A)", color: "#fff", fontSize: 14, fontWeight: 600 }}>
+            {os === "ios" ? "Safari에서 열기" : "Chrome에서 열기"}
+          </a>
+        )}
+        {kind === "denied" && (
+          <button onClick={onRetry} className="pbtn" style={{ padding: "11px 18px", border: "none", borderRadius: 9, background: "linear-gradient(110deg,#0E7B4E,#46D08A)", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+            다시 시도
+          </button>
+        )}
+        <button onClick={onClose} className="gbtn" style={{ padding: "11px 18px", border: "1px solid rgba(12,15,13,0.14)", borderRadius: 9, background: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+          닫기
         </button>
       </div>
     </Modal>
@@ -196,26 +271,39 @@ export default function PortalShell() {
   // 푸시 알림: 이 기기의 수신 상태 + 켜기/끄기
   const flash = useToast();
   const [push, setPush] = useState<PushState>("unsupported");
+  const [pushHelp, setPushHelp] = useState<PushHelpKind | null>(null);
+  // 기기 설정에서 알림을 바꾸고 돌아오면 바로 반영되도록, 앱으로 돌아올 때마다 상태를 다시 확인
   useEffect(() => {
-    getPushState().then(setPush);
+    const refresh = () => {
+      if (document.visibilityState === "visible") getPushState().then(setPush);
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
   async function togglePush() {
-    if (push === "unsupported") {
-      flash(needsInstall() ? "홈 화면에 추가한 앱에서 알림을 켤 수 있습니다" : "이 브라우저는 알림을 지원하지 않습니다");
-      return;
-    }
-    if (push === "denied") {
-      flash("알림이 차단돼 있습니다. 기기 설정에서 이 앱의 알림을 허용해 주세요");
-      return;
-    }
+    // 저장해 둔 값이 아니라 지금 기기의 실제 권한 상태를 기준으로 판단
+    const st = await getPushState();
+    setPush(st);
+    if (inAppBrowser()) return setPushHelp("inapp");
+    if (st === "unsupported") return setPushHelp(needsInstall() ? "install" : "unsupported");
+    if (st === "denied") return setPushHelp("denied");
     try {
-      if (push === "on") {
+      if (st === "on") {
         setPush(await disablePush());
         flash("이 기기의 알림을 껐습니다");
       } else if (profile?.id) {
-        const st = await enablePush(profile.id);
-        setPush(st);
-        flash(st === "on" ? "알림을 켰습니다" : st === "denied" ? "알림 권한이 거부되었습니다" : "알림을 켜지 못했습니다");
+        const r = await enablePush(profile.id);
+        setPush(r);
+        if (r === "on") {
+          setPushHelp(null);
+          flash("알림을 켰습니다");
+        } else if (r === "denied") setPushHelp("denied");
+        else flash("알림을 켜지 못했습니다. 허용 창에서 '허용'을 눌러 주세요");
       }
     } catch {
       flash("알림 설정에 실패했습니다. 잠시 후 다시 시도해 주세요");
@@ -431,6 +519,7 @@ export default function PortalShell() {
         </div>
       </aside>
       <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
+      <PushHelpModal kind={pushHelp} onClose={() => setPushHelp(null)} onRetry={togglePush} />
       <div className={"sb-overlay" + (drawer ? " open" : "")} onClick={() => setDrawer(false)} />
 
       {/* MAIN */}

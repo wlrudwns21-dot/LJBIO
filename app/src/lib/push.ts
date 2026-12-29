@@ -80,3 +80,22 @@ export async function disablePush(): Promise<PushState> {
   }
   return "off";
 }
+
+/** 카카오톡·네이버 등 다른 앱 안에서 열린 브라우저 (알림 권한을 받을 수 없음) */
+export const inAppBrowser = (): "kakao" | "other" | null => {
+  const ua = navigator.userAgent;
+  if (/KAKAOTALK/i.test(ua)) return "kakao";
+  if (/NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp/i.test(ua)) return "other";
+  return null;
+};
+export const platform = (): "ios" | "android" | "pc" =>
+  /iphone|ipad|ipod/i.test(navigator.userAgent) ? "ios" : /android/i.test(navigator.userAgent) ? "android" : "pc";
+
+/** 지금 페이지를 기기의 기본 브라우저(Chrome/Safari)에서 여는 주소. 불가능하면 null */
+export function externalBrowserUrl(): string | null {
+  const here = window.location.origin + "/portal";
+  if (inAppBrowser() === "kakao") return "kakaotalk://web/openExternal?url=" + encodeURIComponent(here);
+  if (platform() === "android")
+    return `intent://${window.location.host}/portal#Intent;scheme=https;package=com.android.chrome;end`;
+  return null;
+}

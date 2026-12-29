@@ -143,7 +143,7 @@ export function MobileMoreSheet({
                 {push === "on"
                   ? "새 프로젝트 · 결재 · 메시지 · 공지 · 일정"
                   : push === "denied"
-                    ? "기기 설정에서 차단됨"
+                    ? "차단됨 · 눌러서 해결 방법 보기"
                     : push === "unsupported"
                       ? "이 브라우저에서는 사용 불가 · iPhone은 홈 화면에 추가 후 사용"
                       : "눌러서 이 기기의 알림 켜기"}
