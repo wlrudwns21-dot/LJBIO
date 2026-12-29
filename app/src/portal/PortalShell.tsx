@@ -313,13 +313,28 @@ export default function PortalShell() {
   const goRef = useRef<(k: SectionKey) => void>(() => {});
   useEffect(() => {
     const valid = (k: string | null): k is SectionKey => !!k && SECTIONS.some((x) => x.key === k);
-    const q = new URLSearchParams(window.location.search).get("go");
+    // 메시지 알림이면 열어야 할 대화방을 메시지 화면에 전달
+    const openConv = (conv?: string | null) => {
+      if (!conv) return;
+      try {
+        sessionStorage.setItem("ljbio_open_conv", conv);
+      } catch {
+        /* ignore */
+      }
+      window.dispatchEvent(new Event("ljbio-open-conv"));
+    };
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("go");
     if (valid(q)) {
       goRef.current(q);
+      openConv(params.get("conv"));
       window.history.replaceState(null, "", window.location.pathname);
     }
     const onMsg = (e: MessageEvent) => {
-      if (e.data?.type === "push-go" && valid(e.data.section)) goRef.current(e.data.section);
+      if (e.data?.type === "push-go" && valid(e.data.section)) {
+        goRef.current(e.data.section);
+        openConv(e.data.conv);
+      }
     };
     navigator.serviceWorker?.addEventListener("message", onMsg);
     return () => navigator.serviceWorker?.removeEventListener("message", onMsg);

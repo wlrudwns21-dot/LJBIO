@@ -2,7 +2,7 @@
  * - 화면 이동(HTML)은 항상 네트워크 우선 → 배포 즉시 새 버전 반영, 오프라인이면 캐시된 화면
  * - 빌드 산출물(/assets/*, 파일명에 해시 포함)은 캐시 우선 → 재실행이 빠름
  * - Supabase 등 외부 API 요청은 건드리지 않음 (항상 실시간) */
-const CACHE = "ljbio-v2";
+const CACHE = "ljbio-v3";
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -66,7 +66,7 @@ self.addEventListener("push", (e) => {
       badge: "/icon-192.png",
       tag: d.tag, // 같은 대화·문서의 알림은 하나로 합침
       renotify: !!d.tag,
-      data: { section: d.section || "dashboard" },
+      data: { section: d.section || "dashboard", tag: d.tag || "" },
     }),
   );
 });
@@ -75,14 +75,19 @@ self.addEventListener("push", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const section = (e.notification.data && e.notification.data.section) || "dashboard";
+  // 메시지 알림이면 어느 대화방인지 함께 전달 (tag = "chat-<대화방 id>")
+  const tag = (e.notification.data && e.notification.data.tag) || "";
+  const conv = tag.indexOf("chat-") === 0 ? tag.slice(5) : "";
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       const open = list.find((c) => new URL(c.url).pathname.startsWith("/portal"));
       if (open) {
-        open.postMessage({ type: "push-go", section });
+        open.postMessage({ type: "push-go", section, conv });
         return open.focus();
       }
-      return self.clients.openWindow("/portal?go=" + encodeURIComponent(section));
+      return self.clients.openWindow(
+        "/portal?go=" + encodeURIComponent(section) + (conv ? "&conv=" + encodeURIComponent(conv) : ""),
+      );
     }),
   );
 });

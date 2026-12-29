@@ -258,6 +258,37 @@ export default function Chat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.id]);
 
+  // 알림을 눌러 들어온 경우: 해당 대화방을 바로 엶 (목록을 불러온 뒤 적용)
+  const [pendingConv, setPendingConv] = useState(() => {
+    try {
+      return sessionStorage.getItem("ljbio_open_conv") || "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    const h = () => {
+      try {
+        setPendingConv(sessionStorage.getItem("ljbio_open_conv") || "");
+      } catch {
+        /* ignore */
+      }
+    };
+    window.addEventListener("ljbio-open-conv", h);
+    return () => window.removeEventListener("ljbio-open-conv", h);
+  }, []);
+  useEffect(() => {
+    if (!pendingConv || !convs.some((c) => c.id === pendingConv)) return;
+    try {
+      sessionStorage.removeItem("ljbio_open_conv");
+    } catch {
+      /* ignore */
+    }
+    setPendingConv("");
+    openConv(pendingConv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingConv, convs]);
+
   // 대화방이 화면에 펼쳐지면 읽음 처리
   useEffect(() => {
     const c = convs.find((x) => x.id === visibleId);
