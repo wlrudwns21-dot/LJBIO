@@ -727,6 +727,8 @@ export default function Chat() {
             ref={taRef}
             className="fld"
             rows={1}
+            enterKeyHint="enter"
+            autoComplete="off"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -741,7 +743,14 @@ export default function Chat() {
           />
           <button
             className="pbtn"
-            onClick={() => send()}
+            // 버튼을 눌러도 입력창 포커스를 유지해 키보드가 내려가지 않게 함 (연속 입력)
+            onPointerDown={(e) => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              send();
+              taRef.current?.focus();
+            }}
+            aria-label="전송"
             style={{ width: 44, height: 44, border: "none", borderRadius: "50%", background: "linear-gradient(110deg,#0E7B4E,#46D08A)", color: "#fff", fontSize: 17, cursor: "pointer", flexShrink: 0 }}
           >
             ➤

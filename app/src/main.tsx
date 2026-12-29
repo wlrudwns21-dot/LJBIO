@@ -29,7 +29,7 @@ if (import.meta.env.PROD) {
       const latest = /<script[^>]+type="module"[^>]+src="([^"]+)"/.exec(html)?.[1] || "";
       // 입력 중인 글이 사라지지 않도록, 무언가 입력하고 있을 때는 건너뜀
       const el = document.activeElement as HTMLInputElement | null;
-      const typing = !!el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && !!el.value;
+      const typing = !!el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName); // 입력창에 커서가 있으면(키보드가 열려 있으면) 건너뜀
       const busy = typing || !!document.querySelector(".modalbox"); // 작성 중인 팝업이 있으면 건너뜀
       if (latest && current() && latest !== current() && !busy) window.location.reload();
     } catch {
